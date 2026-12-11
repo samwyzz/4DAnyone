@@ -1,1 +1,1 @@
-hyperfuel-checks-v0.1.0
+hyperfuel-checks-v0.1.1
