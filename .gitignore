@@ -35,5 +35,8 @@ outputs/
 !.env.example
 
 # Local agent state may contain private provenance.
-.claude/
+.claude/*
+!.claude/skills/
+!.claude/rules/
+/.test-tmp/
 work/

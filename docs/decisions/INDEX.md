@@ -1,0 +1,14 @@
+<!--
+GUIDANCE (stripped before Claude sees it). One row per decision record docs/decisions/NNNN-<slug>.md, newest last.
+- Status is `active` or `superseded by NNNN`. Only `active` rows are injected at session start (first 15), so keep
+  titles short and the affected paths concrete (directories or files the decision governs).
+- verify-agent-docs fails when a record file has no row here. Row format (keep the pipes):
+  | 0001 | Use SQLite for the cache | active | src/cache/ |
+-->
+# Decisions
+
+Reasoned records of the directional choices in this project (storage, dependencies, architecture, tooling, policy). Read the
+record before changing what it covers. Copy `0000-template.md` to start one; write it before the change, not after.
+
+| No | Title | Status | Affected paths |
+| --- | --- | --- | --- |

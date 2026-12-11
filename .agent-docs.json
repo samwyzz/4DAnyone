@@ -1,0 +1,4 @@
+{
+  "srcRoots": ["fdanyone"],
+  "skipDirs": ["data", "models", "outputs", "third_party", ".toolchain", "work", ".test-tmp"]
+}
