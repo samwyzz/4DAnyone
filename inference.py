@@ -72,29 +72,33 @@ def inference(
     if attention_backend == "auto" and low_memory:
         attention_backend = "sdpa"
     # Keep model imports out of module scope so ``--help`` stays lightweight.
-    from fdanyone.pipeline import run_pipeline
+    from fdanyone.orchestrator import gpu_lease
 
-    return run_pipeline(
-        video_path=video_path,
-        reference_video_paths=reference_video_paths,
-        output_dir=output_dir,
-        views_per_layer=views_per_layer,
-        layer_pitches=layer_pitches,
-        start_yaw=start_yaw,
-        yaw_span=yaw_span,
-        enable_rcp=enable_rcp,
-        enable_tcr=enable_tcr,
-        enable_turbo=enable_turbo,
-        model_dir=model_dir,
-        checkpoint_path=checkpoint_path,
-        mhr70_regressor_path=mhr70_regressor_path,
-        gvhmr_root=gvhmr_root,
-        gpu_ids=gpu_ids,
-        attention_backend=attention_backend,
-        target_fps=target_fps,
-        start_time=start_time,
-        seed=seed,
-    )
+    # The GPU is shared: hold a lease from the machine's orchestrator for the whole run (decision 0001).
+    with gpu_lease("inference"):
+        from fdanyone.pipeline import run_pipeline
+
+        return run_pipeline(
+            video_path=video_path,
+            reference_video_paths=reference_video_paths,
+            output_dir=output_dir,
+            views_per_layer=views_per_layer,
+            layer_pitches=layer_pitches,
+            start_yaw=start_yaw,
+            yaw_span=yaw_span,
+            enable_rcp=enable_rcp,
+            enable_tcr=enable_tcr,
+            enable_turbo=enable_turbo,
+            model_dir=model_dir,
+            checkpoint_path=checkpoint_path,
+            mhr70_regressor_path=mhr70_regressor_path,
+            gvhmr_root=gvhmr_root,
+            gpu_ids=gpu_ids,
+            attention_backend=attention_backend,
+            target_fps=target_fps,
+            start_time=start_time,
+            seed=seed,
+        )
 
 
 def main() -> None:

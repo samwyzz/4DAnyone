@@ -32,9 +32,13 @@ def reconstruct(data_dir, output_dir, *, resume=True, model_dir=None, masks=None
         raise ValueError("resume must be True or False")
     if unknown := training.keys() - DEFAULTS.keys():
         raise TypeError(f"Unknown training options: {sorted(unknown)}")
+    from fdanyone.orchestrator import gpu_lease
     from fdanyone.reconstruction.pipeline import run
 
-    return run(str(data_dir), str(output_dir), training, resume=resume, model_dir=model_dir, masks=masks, device=device)
+    with gpu_lease("reconstruct"):  # the GPU is shared: a lease from the machine's orchestrator (decision 0001)
+        return run(
+            str(data_dir), str(output_dir), training, resume=resume, model_dir=model_dir, masks=masks, device=device
+        )
 
 
 # Fire/Python help show defaults, while **training retains only explicitly supplied options.
@@ -49,9 +53,11 @@ reconstruct.__signature__ = _signature.replace(
 
 def render(model, output, *, trajectory="orbit360", time=None, anchor=0, background="black", fps=None, device="cuda"):
     """Render a standalone .npz model. Trajectory: orbit360, orbit180, dataset or a JSON path."""
+    from fdanyone.orchestrator import gpu_lease
     from fdanyone.reconstruction.render import render_video
 
-    render_video(str(model), str(output), trajectory, device, time, anchor, background=background, fps=fps)
+    with gpu_lease("render"):
+        render_video(str(model), str(output), trajectory, device, time, anchor, background=background, fps=fps)
 
 
 def main():

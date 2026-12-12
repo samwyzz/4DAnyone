@@ -26,7 +26,7 @@ Rules: the inference pipeline never imports the UI; the UI starts inference in a
 - `fdanyone/nerfstudio/`: Nerfstudio dataset export.
 - `fdanyone/space/`: optional local Gradio UI (`ui.py`, `server.py`), `jobs.py` job queue with process-tree ownership, `monitor.py`, `gpus.py`.
 - `fdanyone/vendor/`: redistributed third-party inference code with notices.
-- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions, `download`, `io` (crash-safe publication: `lock_output`, `AtomicResultDirectory`, `write_json`, `remove_tree`), `config` (frozen method settings), `errors`, `cli` (Fire argument check).
+- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions, `download`, `io` (crash-safe publication: `lock_output`, `AtomicResultDirectory`, `write_json`, `remove_tree`), `config` (frozen method settings), `orchestrator` (GPU lease over HTTP, stdlib only; needs `hyperfueld`), `errors`, `cli` (Fire argument check).
 - `scripts/`: download and Nerfstudio helper scripts. `tests/`: CPU characterization tests. `docs/`: user docs and licence notices.
 - Data, not code: `data/`, `models/`, `outputs/`, `third_party/` (submodule), `.toolchain/`, `.venv/`.
 
@@ -37,12 +37,14 @@ Rules: the inference pipeline never imports the UI; the UI starts inference in a
 | Model files pinned to one immutable Hugging Face revision (`fdanyone/assets.py`) | reproducible results | floating `main` |
 | Outputs built beside the destination and renamed (`AtomicResultDirectory`) | no half-written results after a crash | writing in place |
 | Process-tree ownership in `space/jobs.py` | cancel must free VRAM | killing only the root process |
+| GPU jobs hold an ad-hoc lease from the orchestrator (`fdanyone/orchestrator.py`, docs/decisions/0001) | the card is shared; admission needs the daemon to see every job | running unleased when the daemon is down; `hyperfuel run` around the CLI |
 | Characterization tests are stdlib `unittest` | the project venv has no pytest and adding one changes the pinned environment | pytest |
 
 ## 4. Invariants
 
 - Tests and checks never use a GPU (`CUDA_VISIBLE_DEVICES=""`; `tests/test_characterization.py`).
 - A result directory appears complete or not at all (`tests/test_characterization.py::AtomicDirectoryTests`).
+- Inference, reconstruction and render hold a GPU lease while they run, and do not start without one (`tests/test_orchestrator.py`).
 - Two inference runs cannot write the same output (`OutputLockTests`).
 
 ## 5. Where new things go

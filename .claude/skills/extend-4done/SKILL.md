@@ -23,6 +23,10 @@ Read docs/ARCHITECTURE.md first. Run from the repo root with the project venv py
 
 Edit `fdanyone/space/` only (ARCH-01); jobs go through `space/jobs.py`. Check by running the Space on a free GPU, never in agent checks.
 
-## 4. Commit
+## 4. Add a GPU entry point
+
+Wrap the call that loads a model in `with gpu_lease("<job>"):` (`fdanyone/orchestrator.py`) and add `<job>` to `VRAM_MB` (declared MB; measure it once and note it in decision 0001). Test the call site in `tests/test_orchestrator.py::CallSiteTests` with the fake daemon.
+
+## 5. Commit
 
 `git add <your paths>`; the hook runs the docs check, LF check and the tests. Update docs/STATUS.md.
