@@ -1,4 +1,5 @@
-"""GPU lease (fdanyone/orchestrator.py and its three call sites) against a fake hyperfueld. CPU only, no model.
+"""GPU placement (fdanyone/orchestrator.py and its three call sites) against a fake place() and a fake hyperfuel-cloud CLI.
+CPU only, no model, no daemon, no cloud.
 
 Run: python -I -m unittest discover -s tests -v   (use the project's .venv python)
 """
@@ -10,131 +11,233 @@ import os
 os.environ["CUDA_VISIBLE_DEVICES"] = ""  # TEST-01
 
 import json
+import subprocess
 import sys
-import threading
+import tempfile
+import textwrap
 import types
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY))
 
+import hyperfuel_orchestrator as ho  # noqa: E402
+
 from fdanyone import orchestrator  # noqa: E402
 from fdanyone.errors import ConfigurationError  # noqa: E402
 
+CONFIG_VARS = ("FDANYONE_VRAM_MB_INFERENCE", "FDANYONE_VRAM_MB_RECONSTRUCT", "FDANYONE_VRAM_MB_RENDER", "FDANYONE_MAX_WAIT_S",
+               "FDANYONE_CLOUD_IMAGE", "FDANYONE_CLOUD_CMD", "FDANYONE_CLOUD_CAP_NUSD", "FDANYONE_CLOUD_MAX_MINUTES")
 
-class FakeDaemon(ThreadingHTTPServer):
-    """Records every request; `deny` makes acquire answer 409 like the daemon does."""
+
+class FakeOrchestrator:
+    """Stands in for the client a LocalPlacement releases through; counts the live leases."""
 
     def __init__(self):
-        super().__init__(("127.0.0.1", 0), Handler)
-        self.requests: list[tuple[str, dict]] = []
         self.active: set[int] = set()
-        self.deny = False
-        self.next_id = 1
-        threading.Thread(target=self.serve_forever, daemon=True).start()
+        self.released: list[int] = []
 
-    @property
-    def url(self) -> str:
-        return f"http://127.0.0.1:{self.server_address[1]}"
+    def release(self, lease_id, *, missing_ok=False):
+        self.active.discard(lease_id)
+        self.released.append(lease_id)
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
+class PlaceTestCase(unittest.TestCase):
+    """`outcome` is what the fake place() does: a LocalPlacement is made, a CloudResult returned, an exception raised."""
 
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        daemon: FakeDaemon = self.server  # type: ignore[assignment]
-        daemon.requests.append((self.path, body))
-        if self.path == "/v1/acquire/adhoc":
-            if daemon.deny:
-                return self.reply(409, {"error": "denied", "message": "not enough free VRAM", "needed_mb": body["vram_mb"]})
-            lease_id, daemon.next_id = daemon.next_id, daemon.next_id + 1
-            daemon.active.add(lease_id)
-            return self.reply(200, {"id": lease_id, "kind": "adhoc", "holder": body["holder"], "vram_mb": body["vram_mb"]})
-        if self.path == "/v1/release":
-            daemon.active.discard(body["lease_id"])
-            return self.reply(200, {})
-        self.reply(404, {"error": "not_found", "message": self.path})
-
-    def reply(self, code: int, payload: dict):
-        data = json.dumps(payload).encode()
-        self.send_response(code)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-
-class DaemonTestCase(unittest.TestCase):
     def setUp(self):
-        self.daemon = FakeDaemon()
-        self.addCleanup(self.daemon.server_close)
-        self.addCleanup(self.daemon.shutdown)
-        patcher = mock.patch.dict(os.environ, {"HYPERFUEL_ORCH_URL": self.daemon.url})
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
+        for var in CONFIG_VARS:
+            os.environ.pop(var, None)
+        self.orch = FakeOrchestrator()
+        self.calls: list[tuple[dict, dict]] = []
+        self.outcome = None
+        patcher = mock.patch.object(ho, "place", self.place)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for var in ("FDANYONE_VRAM_MB_INFERENCE", "FDANYONE_VRAM_MB_RECONSTRUCT", "FDANYONE_VRAM_MB_RENDER"):
-            os.environ.pop(var, None)
+
+    def place(self, job, **kwargs):
+        self.calls.append((dict(job), kwargs))
+        if isinstance(self.outcome, BaseException):
+            raise self.outcome
+        if self.outcome is None:  # default: the local GPU takes it
+            lease_id = len(self.calls)
+            self.orch.active.add(lease_id)
+            return ho.LocalPlacement(lease_id=lease_id, vram_mb=job["vram_mb"], owner_pid=os.getpid(), _orchestrator=self.orch)
+        return self.outcome
+
+    @staticmethod
+    def refused(code, reason, cls=ho.PlacementRefused, **result):
+        return cls(code, reason, result={"placement": "refused", "code": code, "reason": reason, **result})
 
 
-class LeaseTests(DaemonTestCase):
-    def test_lease_is_taken_with_owner_pid_and_released_after(self):
-        with orchestrator.gpu_lease("inference") as lease_id:
-            self.assertEqual(self.daemon.active, {lease_id})
-        self.assertEqual(self.daemon.active, set())
-        (path, body), (release_path, release_body) = self.daemon.requests
-        self.assertEqual(path, "/v1/acquire/adhoc")
-        self.assertEqual(body, {"holder": "4done-inference", "vram_mb": orchestrator.VRAM_MB["inference"], "owner_pid": os.getpid()})
-        self.assertEqual((release_path, release_body), ("/v1/release", {"lease_id": lease_id}))
+class JobSpecTests(PlaceTestCase):
+    def test_without_an_image_the_job_is_local_only_and_never_asks_for_the_cloud_key(self):
+        with orchestrator.gpu_lease("inference", "unit"):
+            pass
+        (job, kwargs), = self.calls
+        self.assertEqual(job["privacy"], "local_only")
+        self.assertNotIn("engine", job)
+        self.assertNotIn("cap_nusd", job)
+        self.assertEqual((job["class"], job["vram_mb"], job["max_wait_s"]), ("batch", orchestrator.VRAM_MB["inference"], 300))
+        self.assertIsNone(kwargs["keys_profile"])
 
-    def test_lease_is_released_when_the_job_fails(self):
-        with self.assertRaises(KeyError):
-            with orchestrator.gpu_lease("render"):
-                raise KeyError("job failed")
-        self.assertEqual(self.daemon.active, set())
+    def test_with_an_image_owner_media_goes_to_vetted_hosts_under_a_cap(self):
+        os.environ.update(FDANYONE_CLOUD_IMAGE="registry.example/4done:1", FDANYONE_CLOUD_CAP_NUSD="1000", FDANYONE_MAX_WAIT_S="7")
+        with orchestrator.gpu_lease("render", "unit"):
+            pass
+        (job, kwargs), = self.calls
+        self.assertEqual((job["privacy"], job["cap_nusd"], job["max_wait_s"]), ("private_vetted", 1000, 7))
+        self.assertEqual(job["engine"]["image"], "registry.example/4done:1")
+        self.assertEqual(job["engine"]["cmd"], "python reconstruct.py render")
+        self.assertEqual(kwargs["keys_profile"], "cloud")
+
+    def test_idempotency_key_is_stable_per_unit_of_work_and_differs_between_units_and_jobs(self):
+        key = orchestrator.idempotency_key
+        self.assertEqual(key("inference", "a|b"), key("inference", "a|b"))
+        self.assertNotEqual(key("inference", "a|b"), key("inference", "a|c"))
+        self.assertNotEqual(key("inference", "a|b"), key("render", "a|b"))
+        self.assertLessEqual(len(key("inference", "x" * 10000)), 200)
 
     def test_vram_override_by_env(self):
-        with mock.patch.dict(os.environ, {"FDANYONE_VRAM_MB_RENDER": "1234"}):
-            with orchestrator.gpu_lease("render"):
-                pass
-        self.assertEqual(self.daemon.requests[0][1]["vram_mb"], 1234)
+        os.environ["FDANYONE_VRAM_MB_RENDER"] = "1234"
+        with orchestrator.gpu_lease("render", "unit"):
+            pass
+        self.assertEqual(self.calls[0][0]["vram_mb"], 1234)
 
-    def test_denied_admission_is_a_configuration_error_with_the_daemon_message(self):
-        self.daemon.deny = True
+
+class PlacementTests(PlaceTestCase):
+    def test_local_placement_holds_the_lease_while_the_body_runs_and_releases_after(self):
+        with orchestrator.gpu_lease("inference", "unit") as lease_id:
+            self.assertEqual(self.orch.active, {lease_id})
+        self.assertEqual(self.orch.active, set())
+        self.assertEqual(self.orch.released, [lease_id])
+
+    def test_the_lease_is_released_when_the_job_crashes(self):
+        with self.assertRaises(KeyError):
+            with orchestrator.gpu_lease("render", "unit"):
+                raise KeyError("job failed")
+        self.assertEqual(self.orch.active, set())
+        self.assertEqual(len(self.orch.released), 1)
+
+    def test_a_busy_gpu_is_waited_for_by_the_policy_not_refused_at_once(self):
+        os.environ["FDANYONE_MAX_WAIT_S"] = "45"
+        with orchestrator.gpu_lease("inference", "unit"):
+            pass
+        self.assertEqual(self.calls[0][0]["max_wait_s"], 45)  # place() polls the daemon for that long (class batch)
+
+    def test_busy_past_the_wait_without_an_image_is_the_loud_no_image_error(self):
+        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run now: no 23000 MB free within 300 s (eta unknown s)")
         with self.assertRaises(ConfigurationError) as ctx:
-            with orchestrator.gpu_lease("inference"):
+            with orchestrator.gpu_lease("inference", "unit"):
                 self.fail("the job must not start")
-        self.assertIn("not enough free VRAM", str(ctx.exception))
-        self.assertIn("409", str(ctx.exception))
+        message = str(ctx.exception)
+        self.assertIn("no 23000 MB free within 300 s", message)
+        self.assertIn("cloud placement needs a published engine image: owner approval for a registry pending, Hyperfuel decision 0013", message)
 
-    def test_daemon_down_refuses_clearly(self):
-        port = self.daemon.server_address[1]
-        self.daemon.shutdown()
-        self.daemon.server_close()
-        with mock.patch.dict(os.environ, {"HYPERFUEL_ORCH_URL": f"http://127.0.0.1:{port}"}):
-            with self.assertRaises(ConfigurationError) as ctx:
-                with orchestrator.gpu_lease("inference"):
-                    self.fail("the job must not start")
+    def test_no_fit_ever_without_an_image_is_the_loud_no_image_error(self):
+        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run: 40000 MB never fits this GPU")
+        with self.assertRaises(ConfigurationError) as ctx:
+            with orchestrator.gpu_lease("inference", "unit"):
+                self.fail("the job must not start")
+        self.assertIn("never fits this GPU", str(ctx.exception))
+        self.assertIn("needs a published engine image", str(ctx.exception))
+
+    def test_daemon_down_without_an_image_says_to_start_the_daemon(self):
+        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run: the daemon is unreachable (ECONNREFUSED)", daemon_unreachable=True)
+        with self.assertRaises(ConfigurationError) as ctx:
+            with orchestrator.gpu_lease("inference", "unit"):
+                self.fail("the job must not start")
         self.assertIn("start hyperfueld", str(ctx.exception))
 
-    def test_a_failed_release_only_warns(self):
-        with self.assertLogs("hyperfuel_orchestrator", "WARNING"):
-            with orchestrator.gpu_lease("render"):
-                self.daemon.shutdown()
-                self.daemon.server_close()
+    def test_a_cap_refusal_is_a_clear_error_naming_the_cap(self):
+        os.environ["FDANYONE_CLOUD_IMAGE"] = "registry.example/4done:1"
+        self.outcome = self.refused("cap_exhausted", "the cap of 1000 nUSD cannot cover the run", cls=ho.OverCap)
+        with self.assertRaises(ConfigurationError) as ctx:
+            with orchestrator.gpu_lease("inference", "unit"):
+                self.fail("the job must not start")
+        self.assertIn("FDANYONE_CLOUD_CAP_NUSD", str(ctx.exception))
+        self.assertIn("cannot cover", str(ctx.exception))
+
+    def test_other_refusals_carry_their_code(self):
+        os.environ["FDANYONE_CLOUD_IMAGE"] = "registry.example/4done:1"
+        self.outcome = self.refused("no_capacity", "every adapter is out of stock")
+        with self.assertRaises(ConfigurationError) as ctx:
+            with orchestrator.gpu_lease("inference", "unit"):
+                self.fail("the job must not start")
+        self.assertIn("no_capacity", str(ctx.exception))
+
+    def test_a_missing_cli_and_a_placement_failure_are_configuration_errors(self):
+        for outcome, text in ((ho.CloudCliNotFound("the hyperfuel-cloud CLI is not installed"), "not installed"),
+                              (ho.PlacementTimeout("did not finish within 10 s"), "did not finish")):
+            with self.subTest(text=text):
+                self.outcome = outcome
+                with self.assertRaises(ConfigurationError) as ctx:
+                    with orchestrator.gpu_lease("render", "unit"):
+                        self.fail("the job must not start")
+                self.assertIn(text, str(ctx.exception))
+
+    def test_a_cloud_result_is_never_silent(self):
+        cloud = {"run_id": "r1", "adapter": "vast", "billed_nusd": 5, "outcome": "ok", "ok": True}
+        self.outcome = ho.CloudResult.from_json(cloud)
+        with self.assertRaises(ConfigurationError) as ctx:
+            with orchestrator.gpu_lease("render", "unit"):
+                self.fail("the body must not run locally after a cloud run")
+        self.assertIn("r1", str(ctx.exception))
+        self.assertIn("object store", str(ctx.exception))
+        self.outcome = ho.CloudResult.from_json({**cloud, "ok": False, "outcome": "failed"})
+        with self.assertRaises(ho.PlacementError):  # a failed cloud run keeps the client's own error (billing is in it)
+            with orchestrator.gpu_lease("render", "unit"):
+                pass
 
 
-class CallSiteTests(DaemonTestCase):
+class FakeCliContractTests(unittest.TestCase):
+    """The real place() against a fake hyperfuel-cloud script: what 4done sends is what the CLI accepts."""
+
+    SCRIPT = textwrap.dedent(
+        """
+        import json, sys
+        job = json.load(sys.stdin)
+        json.dump({"argv": sys.argv[1:], "job": job}, open(sys.argv[0] + ".seen", "w"))
+        local_only = job["privacy"] == "local_only"
+        if local_only and "engine" in job:
+            print(json.dumps({"placement": "refused", "code": "invalid_job", "reason": "engine on a local_only job"})); sys.exit(2)
+        if not local_only and not job.get("engine", {}).get("image"):
+            print(json.dumps({"placement": "refused", "code": "invalid_job", "reason": "engine.image required"})); sys.exit(2)
+        print(json.dumps({"placement": "local", "lease_id": 41})); sys.exit(0)
+        """
+    )
+
+    def test_a_local_only_job_without_image_is_accepted_by_the_cli_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / "fake-cloud.py"
+            cli.write_text(self.SCRIPT, encoding="utf-8")
+            orch = FakeOrchestrator()
+            with mock.patch.dict(os.environ, {"HYPERFUEL_CLOUD_CLI": str(cli)}):
+                for var in CONFIG_VARS:
+                    os.environ.pop(var, None)
+                placed = ho.place(orchestrator.job_spec("render", "unit"), keys_profile=None, orchestrator=orch)
+            self.assertIsInstance(placed, ho.LocalPlacement)
+            self.assertEqual(placed.lease_id, 41)
+            seen = json.loads(Path(str(cli) + ".seen").read_text(encoding="utf-8"))
+            self.assertEqual(seen["argv"], ["place", "--job", "-"])
+            self.assertEqual(seen["job"]["owner_pid"], os.getpid())
+            placed.release()
+            self.assertEqual(orch.released, [41])
+
+
+class CallSiteTests(PlaceTestCase):
     """Each GPU entry point holds the lease while its work runs, and the work runs only with one."""
 
     def test_inference_holds_the_lease_around_the_pipeline(self):
         seen = {}
 
         def run_pipeline(**kwargs):
-            seen["active"] = set(self.daemon.active)
+            seen["active"] = set(self.orch.active)
             return {"ok": True}
 
         stub = types.ModuleType("fdanyone.pipeline")
@@ -144,11 +247,12 @@ class CallSiteTests(DaemonTestCase):
         with mock.patch.dict(sys.modules, {"fdanyone.pipeline": stub}):
             self.assertEqual(inference.inference("clip.mp4"), {"ok": True})
         self.assertEqual(len(seen["active"]), 1)
-        self.assertEqual(self.daemon.active, set())
-        self.assertEqual(self.daemon.requests[0][1]["holder"], "4done-inference")
+        self.assertEqual(self.orch.active, set())
+        self.assertEqual(self.calls[0][0]["vram_mb"], orchestrator.VRAM_MB["inference"])
+        self.assertTrue(self.calls[0][0]["idempotency_key"].startswith("4done-inference-"))
 
-    def test_inference_does_not_start_when_admission_is_denied(self):
-        self.daemon.deny = True
+    def test_inference_does_not_start_when_placement_is_refused(self):
+        self.outcome = self.refused("local_only_cannot_run", "no room")
         stub = types.ModuleType("fdanyone.pipeline")
         stub.run_pipeline = lambda **kwargs: self.fail("pipeline must not run")
         import inference
@@ -157,31 +261,37 @@ class CallSiteTests(DaemonTestCase):
             with self.assertRaises(ConfigurationError):
                 inference.inference("clip.mp4")
 
+    def test_the_same_unit_of_work_keeps_its_key_and_another_gets_its_own(self):
+        stub = types.ModuleType("fdanyone.pipeline")
+        stub.run_pipeline = lambda **kwargs: {}
+        import inference
+
+        with mock.patch.dict(sys.modules, {"fdanyone.pipeline": stub}):
+            inference.inference("clip.mp4", output_dir="out1")
+            inference.inference("clip.mp4", output_dir="out1")
+            inference.inference("clip.mp4", output_dir="out2")
+        keys = [c[0]["idempotency_key"] for c in self.calls]
+        self.assertEqual(keys[0], keys[1])
+        self.assertNotEqual(keys[0], keys[2])
+
     def test_reconstruct_and_render_hold_a_lease(self):
         import reconstruct
 
         seen = []
         pipeline = types.ModuleType("fdanyone.reconstruction.pipeline")
-        pipeline.run = lambda *a, **k: seen.append(("run", len(self.daemon.active)))
+        pipeline.run = lambda *a, **k: seen.append(("run", len(self.orch.active)))
         render = types.ModuleType("fdanyone.reconstruction.render")
-        render.render_video = lambda *a, **k: seen.append(("render", len(self.daemon.active)))
+        render.render_video = lambda *a, **k: seen.append(("render", len(self.orch.active)))
         with mock.patch.dict(sys.modules, {"fdanyone.reconstruction.pipeline": pipeline, "fdanyone.reconstruction.render": render}):
             reconstruct.reconstruct("in", "out")
             reconstruct.render("model.npz", "out.mp4")
         self.assertEqual(seen, [("run", 1), ("render", 1)])
-        self.assertEqual(self.daemon.active, set())
-        self.assertEqual([r[1]["holder"] for r in self.daemon.requests if r[0] == "/v1/acquire/adhoc"],
-                         ["4done-reconstruct", "4done-render"])
+        self.assertEqual(self.orch.active, set())
+        self.assertEqual([c[0]["vram_mb"] for c in self.calls], [orchestrator.VRAM_MB["reconstruct"], orchestrator.VRAM_MB["render"]])
 
     def test_help_and_argument_errors_need_no_daemon(self):
-        port = self.daemon.server_address[1]
-        self.daemon.shutdown()
-        self.daemon.server_close()
-        with mock.patch.dict(os.environ, {"HYPERFUEL_ORCH_URL": f"http://127.0.0.1:{port}"}):
-            import subprocess
-
-            r = subprocess.run([sys.executable, str(REPOSITORY / "inference.py"), "--help"], capture_output=True, text=True,
-                               cwd=REPOSITORY, env=dict(os.environ))
+        r = subprocess.run([sys.executable, str(REPOSITORY / "inference.py"), "--help"], capture_output=True, text=True,
+                           cwd=REPOSITORY, env={**os.environ, "HYPERFUEL_ORCH_URL": "http://127.0.0.1:9"})
         self.assertEqual(r.returncode, 0, r.stderr)
 
 

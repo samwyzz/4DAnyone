@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from fdanyone.attention import validate_attention_backend
@@ -74,8 +75,9 @@ def inference(
     # Keep model imports out of module scope so ``--help`` stays lightweight.
     from fdanyone.orchestrator import gpu_lease
 
-    # The GPU is shared: hold a lease from the machine's orchestrator for the whole run (decision 0001).
-    with gpu_lease("inference"):
+    # The GPU is shared: the machine's orchestrator places the run (decisions 0001, 0003) and a local lease is held for the whole run.
+    unit = f"{os.path.abspath(video_path)}|{output_dir}|{start_time}|{seed}|{views_per_layer}|{reference_video_paths}"
+    with gpu_lease("inference", unit):
         from fdanyone.pipeline import run_pipeline
 
         return run_pipeline(

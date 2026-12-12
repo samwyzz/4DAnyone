@@ -1,6 +1,7 @@
 """Reconstruct and render a dynamic Gaussian scene from a 4DAnyone result."""
 
 import inspect
+import os
 import sys
 
 from fire import Fire
@@ -35,7 +36,8 @@ def reconstruct(data_dir, output_dir, *, resume=True, model_dir=None, masks=None
     from fdanyone.orchestrator import gpu_lease
     from fdanyone.reconstruction.pipeline import run
 
-    with gpu_lease("reconstruct"):  # the GPU is shared: a lease from the machine's orchestrator (decision 0001)
+    # the GPU is shared: the machine's orchestrator places the run (decisions 0001, 0003)
+    with gpu_lease("reconstruct", f"{os.path.abspath(data_dir)}|{os.path.abspath(output_dir)}"):
         return run(
             str(data_dir), str(output_dir), training, resume=resume, model_dir=model_dir, masks=masks, device=device
         )
@@ -56,7 +58,7 @@ def render(model, output, *, trajectory="orbit360", time=None, anchor=0, backgro
     from fdanyone.orchestrator import gpu_lease
     from fdanyone.reconstruction.render import render_video
 
-    with gpu_lease("render"):
+    with gpu_lease("render", f"{os.path.abspath(model)}|{os.path.abspath(output)}|{trajectory}|{time}|{anchor}"):
         render_video(str(model), str(output), trajectory, device, time, anchor, background=background, fps=fps)
 
 

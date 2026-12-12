@@ -1,6 +1,6 @@
 # 0001 GPU jobs take a lease from the GPU orchestrator
 
-- Status: active
+- Status: active (extended by 0003: the lease is now the local half of `place()`)
 - Date: 2026-12-12
 
 ## Context

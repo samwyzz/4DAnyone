@@ -2,7 +2,7 @@
 
 The owner's fork of 4DAnyone (ant-research, Apache-2.0): monocular video to multiview video and 4D Gaussian reconstruction.
 Python 3.11, PyTorch 2.8 (cu128), Fire CLIs (`inference.py`, `reconstruct.py`), a local Gradio UI (`app.py`, package
-`fdanyone/space/`), upstream code vendored. Needs a 24 GB CUDA GPU for real runs; this repo's checks never use one.
+`fdanyone/space/`), upstream code vendored. Real runs are placed by the machine's GPU orchestrator: local first on the shared CUDA card (about 22 GB for inference), cloud through `place()` once an engine image exists (decision 0003); this repo's checks never use a GPU.
 Non-commercial parts: GVHMR (submodule), SMPL/SMPL-X and the model weights; see `docs/THIRD_PARTY_NOTICES.md`.
 
 ## Read first
@@ -26,7 +26,7 @@ Python is the project venv (`.venv`, Python 3.11, in the main checkout; worktree
 - First-party code is `fdanyone/` outside `vendor/`; `fdanyone/vendor/` and `third_party/` are upstream, do not restyle them.
 - The inference pipeline never imports `fdanyone/space/` (UI) or `fdanyone/reconstruction/` generation code (rule ARCH-01).
 - Tests set `CUDA_VISIBLE_DEVICES=""` before importing torch (rule TEST-01).
-- A real run needs `hyperfueld` (GPU orchestrator >= 0.3.0) running: `inference()`, `reconstruct()` and `render()` take a lease via `fdanyone/orchestrator.py` (the `hyperfuel-orchestrator-py` client, decision 0002) and refuse to start without one (rule GPU-01, decision 0001). `--help` does not need it.
+- A real run is placed by the orchestrator (`hyperfuel-orchestrator-py` v0.4.0 `place()`, decisions 0002 and 0003): `inference()`, `reconstruct()` and `render()` call `gpu_lease(job, unit)` in `fdanyone/orchestrator.py`, which places local first (a lease from `hyperfueld`, waiting up to `FDANYONE_MAX_WAIT_S` for a busy GPU) and never starts the work unplaced (rule GPU-01, decision 0001). Cloud needs `FDANYONE_CLOUD_IMAGE` (no registry yet: owner approval pending, Hyperfuel decision 0013); without it a job that cannot run locally in time fails with that specific error and is never dropped silently. `--help` does not need the daemon.
 - The pre-commit hook must pass and is never bypassed (no `--no-verify`).
 - Commit only your own files (`git add <paths>`, never `-A`); the owner may have uncommitted edits in `main`.
 

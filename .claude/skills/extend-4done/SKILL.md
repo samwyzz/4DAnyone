@@ -25,7 +25,7 @@ Edit `fdanyone/space/` only (ARCH-01); jobs go through `space/jobs.py`. Check by
 
 ## 4. Add a GPU entry point
 
-Wrap the call that loads a model in `with gpu_lease("<job>"):` (`fdanyone/orchestrator.py`) and add `<job>` to `VRAM_MB` (declared MB; measure it once and note it in decision 0001). Test the call site in `tests/test_orchestrator.py::CallSiteTests` with the fake daemon.
+Wrap the call that loads a model in `with gpu_lease("<job>", unit):` (`fdanyone/orchestrator.py`; `unit` is a string naming the inputs and output, it makes the idempotency key) and add `<job>` to `VRAM_MB`, `CLOUD_CMD` and `EXPECTED_S` (VRAM in MB; measure it once and note it in decision 0003). Test the call site in `tests/test_orchestrator.py::CallSiteTests` with the fake `place()`.
 
 ## 5. Commit
 

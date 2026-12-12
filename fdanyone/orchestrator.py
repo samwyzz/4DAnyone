@@ -1,29 +1,54 @@
-"""GPU lease from the machine's orchestrator (hyperfueld), through the hyperfuel-orchestrator-py client.
+"""GPU placement through the machine's orchestrator: local first, cloud through `place()` once an engine image exists.
 
-`gpu_lease(job)` takes an ad-hoc lease (owner pid = this process) before a GPU job and releases it afterwards, so the
-daemon can free or queue other services and refuse a job that does not fit. If this process dies, the daemon's janitor
-ends the lease. There is no fallback that runs the job without a lease: a process the daemon does not know is invisible to
-admission. Decision: docs/decisions/0001 (client: docs/decisions/0002). Only what is 4done's own stays here: the VRAM
-table and the mapping of the client's errors to ConfigurationError.
+`gpu_lease(job, unit)` asks `hyperfuel_orchestrator.place()` (Hyperfuel decision 0013) where a GPU job runs. A local placement
+is an ad-hoc lease (owner pid = this process) that is held while the body runs and released afterwards, also on failure; if
+this process dies the daemon's janitor ends it. There is no way to run the job without a placement: a process the daemon does
+not know is invisible to admission. Decisions: docs/decisions/0001 (lease), 0002 (client), 0003 (place). Only what is 4done's
+own stays here: the VRAM table, the job spec (privacy, cap, wait, engine image from configuration) and the mapping of the
+client's refusals to ConfigurationError.
+
+Configuration (environment, all optional):
+  FDANYONE_VRAM_MB_<JOB>    override the VRAM figure of a job after measuring it
+  FDANYONE_MAX_WAIT_S       how long to wait for a busy GPU before spilling to the cloud (default 300)
+  FDANYONE_CLOUD_IMAGE      the published engine image; unset means local only (cloud placement is refused loudly)
+  FDANYONE_CLOUD_CMD        the command the image runs (default: the job's own CLI)
+  FDANYONE_CLOUD_CAP_NUSD   spend cap per job in nano-USD (default 5 USD); only used when an image is configured
+  FDANYONE_CLOUD_MAX_MINUTES  run deadline in the cloud (default 60)
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 from collections.abc import Iterator
+from typing import Any
 
 import hyperfuel_orchestrator
+from hyperfuel_orchestrator import CloudResult, LocalPlacement
 
 from fdanyone.errors import ConfigurationError
 
-# Worst-case VRAM per job in MB (the card is 24576 MB and the daemon keeps a 1536 MB reserve). Declared estimates, not
-# measurements (docs/decisions/0001); override one with FDANYONE_VRAM_MB_<JOB> (upper case) after measuring it.
+# VRAM per job in MB (the card is 24576 MB and the daemon keeps a 1536 MB reserve). "inference" is a declared worst case
+# for one 24 GB card (see docs/decisions/0003 for what was measured); override one with FDANYONE_VRAM_MB_<JOB> (upper case).
 VRAM_MB: dict[str, int] = {
-    "inference": 22000,  # DiT plus VAE on one 24 GB card (the code switches to SDPA and expandable segments there)
+    "inference": 23000,  # DiT plus VAE; upstream measured peak 21.55 allocated on an RTX 3090 (docs/inference_performance.md); 23040 is the most the daemon grants a 24 GB card
     "reconstruct": 12000,  # 4D Gaussian training and rendering
     "render": 6000,
 }
+
+# What the cloud engine runs when FDANYONE_CLOUD_CMD is not set, and how long the job is expected to take (seconds).
+CLOUD_CMD: dict[str, str] = {"inference": "python inference.py", "reconstruct": "python reconstruct.py", "render": "python reconstruct.py render"}
+EXPECTED_S: dict[str, int] = {"inference": 600, "reconstruct": 1800, "render": 120}
+
+DEFAULT_MAX_WAIT_S = 300
+DEFAULT_CAP_NUSD = 5_000_000_000  # 5 USD
+DEFAULT_MAX_MINUTES = 60
+
+NO_IMAGE = (
+    "cloud placement needs a published engine image: owner approval for a registry pending, Hyperfuel decision 0013 "
+    "(set FDANYONE_CLOUD_IMAGE once one exists)"
+)
 
 
 def vram_mb(job: str) -> int:
@@ -31,15 +56,68 @@ def vram_mb(job: str) -> int:
     return int(override) if override else VRAM_MB[job]
 
 
-@contextlib.contextmanager
-def gpu_lease(job: str) -> Iterator[int]:
-    """Hold a lease sized for `job` (a key of VRAM_MB) while the body runs; yields the lease id."""
+def idempotency_key(job: str, unit: str) -> str:
+    """Stable per unit of work (the same job on the same inputs and output retries the same cloud run, never a second one)."""
+    return f"4done-{job}-{hashlib.sha256(unit.encode('utf-8')).hexdigest()[:20]}"
 
-    with contextlib.ExitStack() as stack:
-        try:  # only taking the lease maps to ConfigurationError; the body's own errors pass through
-            held = stack.enter_context(hyperfuel_orchestrator.lease(vram_mb=vram_mb(job), name=f"4done-{job}"))
-        except hyperfuel_orchestrator.DaemonUnavailable as exc:
-            raise ConfigurationError(f"{exc} (needs hyperfuel-orchestrator >= 0.3.0)") from None
-        except hyperfuel_orchestrator.OrchestratorError as exc:
-            raise ConfigurationError(f"The GPU orchestrator refused the request ({exc.status}): {exc}") from None
-        yield held.id
+
+def job_spec(job: str, unit: str) -> dict[str, Any]:
+    """The placement job for `job` (a key of VRAM_MB). Without an engine image the job is `local_only`: place() then can
+    never launch anything in the cloud, and refuses `local_only_cannot_run` when the GPU cannot take it in time."""
+    spec: dict[str, Any] = {
+        "idempotency_key": idempotency_key(job, unit),
+        "class": "batch",
+        "vram_mb": vram_mb(job),
+        "privacy": "local_only",
+        "max_wait_s": int(os.environ.get("FDANYONE_MAX_WAIT_S") or DEFAULT_MAX_WAIT_S),
+    }
+    image = (os.environ.get("FDANYONE_CLOUD_IMAGE") or "").strip()
+    if image:  # owner media: only vetted (datacenter) hosts
+        spec.update(
+            privacy="private_vetted",
+            cap_nusd=int(os.environ.get("FDANYONE_CLOUD_CAP_NUSD") or DEFAULT_CAP_NUSD),
+            engine={
+                "image": image,
+                "cmd": os.environ.get("FDANYONE_CLOUD_CMD") or CLOUD_CMD[job],
+                "max_minutes": int(os.environ.get("FDANYONE_CLOUD_MAX_MINUTES") or DEFAULT_MAX_MINUTES),
+                "expected_s": EXPECTED_S[job],
+            },
+        )
+    return spec
+
+
+def _refusal(exc: hyperfuel_orchestrator.PlacementRefused, has_image: bool) -> ConfigurationError:
+    result = exc.result or {}
+    if isinstance(exc, hyperfuel_orchestrator.OverCap):
+        return ConfigurationError(f"The placement cap does not cover this job ({exc.reason}); raise FDANYONE_CLOUD_CAP_NUSD or free the local GPU")
+    if exc.code == "local_only_cannot_run" and not has_image:
+        if result.get("daemon_unreachable"):
+            return ConfigurationError(f"{exc.reason} (start hyperfueld; and {NO_IMAGE})")
+        return ConfigurationError(f"The job does not run locally ({exc.reason}) and {NO_IMAGE}")
+    return ConfigurationError(f"The GPU orchestrator refused the job ({exc.code}): {exc.reason}")
+
+
+@contextlib.contextmanager
+def gpu_lease(job: str, unit: str) -> Iterator[int]:
+    """Place `job` (a key of VRAM_MB) for the unit of work `unit` (a string that identifies it: inputs and output) and hold
+    the local lease while the body runs; yields the lease id. Cloud placement is refused loudly (see NO_IMAGE) or, with an
+    image configured, runs remotely and is reported as an error since its outputs cannot be collected yet (decision 0003)."""
+    spec = job_spec(job, unit)
+    has_image = "engine" in spec
+    try:  # only placing maps to ConfigurationError; the body's own errors pass through
+        placed = hyperfuel_orchestrator.place(spec, keys_profile="cloud" if has_image else None)
+    except hyperfuel_orchestrator.PlacementRefused as exc:
+        raise _refusal(exc, has_image) from None
+    except hyperfuel_orchestrator.CliNotFound as exc:
+        raise ConfigurationError(f"{exc}") from None
+    except hyperfuel_orchestrator.PlacementError as exc:  # includes PlacementTimeout: retry with the same key (it is stable)
+        raise ConfigurationError(f"GPU placement failed: {exc}") from None
+    if isinstance(placed, CloudResult):
+        placed.check()
+        raise ConfigurationError(
+            f"The job ran in the cloud (run {placed.run_id}, billed {placed.billed_nusd} nUSD) but its outputs cannot be "
+            "collected into this checkout yet: an object store for inputs and outputs is pending the owner (Hyperfuel decision 0013)"
+        )
+    assert isinstance(placed, LocalPlacement)
+    with placed:
+        yield placed.lease_id

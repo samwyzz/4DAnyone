@@ -14,3 +14,4 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | --- | --- | --- | --- |
 | 0001 | GPU jobs (inference, reconstruct, render) take a lease from the GPU orchestrator | active | fdanyone/orchestrator.py, inference.py, reconstruct.py |
 | 0002 | The lease goes through the hyperfuel-orchestrator-py client, not an own HTTP copy | active | fdanyone/orchestrator.py, requirements.txt |
+| 0003 | GPU jobs are placed with place(): local first, cloud once an image exists, never refused for size | active | fdanyone/orchestrator.py, inference.py, reconstruct.py, requirements.txt |
