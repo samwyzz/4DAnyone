@@ -10,7 +10,7 @@ client's refusals to ConfigurationError.
 Configuration (environment, all optional):
   FDANYONE_VRAM_MB_<JOB>    override the VRAM figure of a job after measuring it
   FDANYONE_MAX_WAIT_S       how long to wait for a busy GPU before spilling to the cloud (default 300)
-  FDANYONE_CLOUD_IMAGE      the published engine image; unset means local only (cloud placement is refused loudly)
+  FDANYONE_CLOUD_IMAGE      the published engine image; unset: no engine block, and a cloud placement is refused loudly (NO_IMAGE)
   FDANYONE_CLOUD_CMD        the command the image runs (default: the job's own CLI)
   FDANYONE_CLOUD_CAP_NUSD   spend cap per job in nano-USD (default 5 USD); only used when an image is configured
   FDANYONE_CLOUD_MAX_MINUTES  run deadline in the cloud (default 60)
@@ -62,35 +62,33 @@ def idempotency_key(job: str, unit: str) -> str:
 
 
 def job_spec(job: str, unit: str) -> dict[str, Any]:
-    """The placement job for `job` (a key of VRAM_MB). Without an engine image the job is `local_only`: place() then can
-    never launch anything in the cloud, and refuses `local_only_cannot_run` when the GPU cannot take it in time."""
+    """The placement job for `job` (a key of VRAM_MB): always `private_vetted` and capped, with an `engine` block only when an
+    image is configured. Without one place() still places locally and refuses `no_image` (NoImage) before any hold only when
+    it would have to choose the cloud (hyperfuel-orchestrator-py >= 0.4.1)."""
     spec: dict[str, Any] = {
         "idempotency_key": idempotency_key(job, unit),
         "class": "batch",
         "vram_mb": vram_mb(job),
-        "privacy": "local_only",
+        "privacy": "private_vetted",  # owner media: only vetted (datacenter) hosts, never public
+        "cap_nusd": int(os.environ.get("FDANYONE_CLOUD_CAP_NUSD") or DEFAULT_CAP_NUSD),
         "max_wait_s": int(os.environ.get("FDANYONE_MAX_WAIT_S") or DEFAULT_MAX_WAIT_S),
     }
     image = (os.environ.get("FDANYONE_CLOUD_IMAGE") or "").strip()
-    if image:  # owner media: only vetted (datacenter) hosts
-        spec.update(
-            privacy="private_vetted",
-            cap_nusd=int(os.environ.get("FDANYONE_CLOUD_CAP_NUSD") or DEFAULT_CAP_NUSD),
-            engine={
-                "image": image,
-                "cmd": os.environ.get("FDANYONE_CLOUD_CMD") or CLOUD_CMD[job],
-                "max_minutes": int(os.environ.get("FDANYONE_CLOUD_MAX_MINUTES") or DEFAULT_MAX_MINUTES),
-                "expected_s": EXPECTED_S[job],
-            },
-        )
+    if image:
+        spec["engine"] = {
+            "image": image,
+            "cmd": os.environ.get("FDANYONE_CLOUD_CMD") or CLOUD_CMD[job],
+            "max_minutes": int(os.environ.get("FDANYONE_CLOUD_MAX_MINUTES") or DEFAULT_MAX_MINUTES),
+            "expected_s": EXPECTED_S[job],
+        }
     return spec
 
 
-def _refusal(exc: hyperfuel_orchestrator.PlacementRefused, has_image: bool) -> ConfigurationError:
+def _refusal(exc: hyperfuel_orchestrator.PlacementRefused) -> ConfigurationError:
     result = exc.result or {}
     if isinstance(exc, hyperfuel_orchestrator.OverCap):
         return ConfigurationError(f"The placement cap does not cover this job ({exc.reason}); raise FDANYONE_CLOUD_CAP_NUSD or free the local GPU")
-    if exc.code == "local_only_cannot_run" and not has_image:
+    if isinstance(exc, hyperfuel_orchestrator.NoImage):  # the layer refuses before any hold, only when the cloud was chosen
         if result.get("daemon_unreachable"):
             return ConfigurationError(f"{exc.reason} (start hyperfueld; and {NO_IMAGE})")
         return ConfigurationError(f"The job does not run locally ({exc.reason}) and {NO_IMAGE}")
@@ -107,7 +105,7 @@ def gpu_lease(job: str, unit: str) -> Iterator[int]:
     try:  # only placing maps to ConfigurationError; the body's own errors pass through
         placed = hyperfuel_orchestrator.place(spec, keys_profile="cloud" if has_image else None)
     except hyperfuel_orchestrator.PlacementRefused as exc:
-        raise _refusal(exc, has_image) from None
+        raise _refusal(exc) from None
     except hyperfuel_orchestrator.CliNotFound as exc:
         raise ConfigurationError(f"{exc}") from None
     except hyperfuel_orchestrator.PlacementError as exc:  # includes PlacementTimeout: retry with the same key (it is stable)

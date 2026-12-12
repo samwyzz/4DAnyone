@@ -76,13 +76,13 @@ class PlaceTestCase(unittest.TestCase):
 
 
 class JobSpecTests(PlaceTestCase):
-    def test_without_an_image_the_job_is_local_only_and_never_asks_for_the_cloud_key(self):
+    def test_without_an_image_the_job_is_private_vetted_and_capped_with_no_engine_block_and_never_asks_for_the_cloud_key(self):
         with orchestrator.gpu_lease("inference", "unit"):
             pass
         (job, kwargs), = self.calls
-        self.assertEqual(job["privacy"], "local_only")
+        self.assertEqual(job["privacy"], "private_vetted")
         self.assertNotIn("engine", job)
-        self.assertNotIn("cap_nusd", job)
+        self.assertEqual(job["cap_nusd"], orchestrator.DEFAULT_CAP_NUSD)
         self.assertEqual((job["class"], job["vram_mb"], job["max_wait_s"]), ("batch", orchestrator.VRAM_MB["inference"], 300))
         self.assertIsNone(kwargs["keys_profile"])
 
@@ -131,7 +131,7 @@ class PlacementTests(PlaceTestCase):
         self.assertEqual(self.calls[0][0]["max_wait_s"], 45)  # place() polls the daemon for that long (class batch)
 
     def test_busy_past_the_wait_without_an_image_is_the_loud_no_image_error(self):
-        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run now: no 23000 MB free within 300 s (eta unknown s)")
+        self.outcome = self.refused("no_image", "no 23000 MB free within 300 s (eta unknown s)", cls=ho.NoImage)
         with self.assertRaises(ConfigurationError) as ctx:
             with orchestrator.gpu_lease("inference", "unit"):
                 self.fail("the job must not start")
@@ -140,7 +140,7 @@ class PlacementTests(PlaceTestCase):
         self.assertIn("cloud placement needs a published engine image: owner approval for a registry pending, Hyperfuel decision 0013", message)
 
     def test_no_fit_ever_without_an_image_is_the_loud_no_image_error(self):
-        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run: 40000 MB never fits this GPU")
+        self.outcome = self.refused("no_image", "40000 MB never fits this GPU", cls=ho.NoImage)
         with self.assertRaises(ConfigurationError) as ctx:
             with orchestrator.gpu_lease("inference", "unit"):
                 self.fail("the job must not start")
@@ -148,7 +148,7 @@ class PlacementTests(PlaceTestCase):
         self.assertIn("needs a published engine image", str(ctx.exception))
 
     def test_daemon_down_without_an_image_says_to_start_the_daemon(self):
-        self.outcome = self.refused("local_only_cannot_run", "local_only job cannot run: the daemon is unreachable (ECONNREFUSED)", daemon_unreachable=True)
+        self.outcome = self.refused("no_image", "the daemon is unreachable (ECONNREFUSED)", cls=ho.NoImage, daemon_unreachable=True)
         with self.assertRaises(ConfigurationError) as ctx:
             with orchestrator.gpu_lease("inference", "unit"):
                 self.fail("the job must not start")
@@ -203,16 +203,15 @@ class FakeCliContractTests(unittest.TestCase):
         import json, sys
         job = json.load(sys.stdin)
         json.dump({"argv": sys.argv[1:], "job": job}, open(sys.argv[0] + ".seen", "w"))
-        local_only = job["privacy"] == "local_only"
-        if local_only and "engine" in job:
-            print(json.dumps({"placement": "refused", "code": "invalid_job", "reason": "engine on a local_only job"})); sys.exit(2)
-        if not local_only and not job.get("engine", {}).get("image"):
+        if job["privacy"] == "public" or "cap_nusd" not in job:
+            print(json.dumps({"placement": "refused", "code": "invalid_job", "reason": "owner media is private_vetted and capped"})); sys.exit(2)
+        if "engine" in job and not job["engine"].get("image"):
             print(json.dumps({"placement": "refused", "code": "invalid_job", "reason": "engine.image required"})); sys.exit(2)
         print(json.dumps({"placement": "local", "lease_id": 41})); sys.exit(0)
         """
     )
 
-    def test_a_local_only_job_without_image_is_accepted_by_the_cli_contract(self):
+    def test_a_private_vetted_job_without_image_is_accepted_by_the_cli_contract(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = Path(tmp) / "fake-cloud.py"
             cli.write_text(self.SCRIPT, encoding="utf-8")
@@ -252,7 +251,7 @@ class CallSiteTests(PlaceTestCase):
         self.assertTrue(self.calls[0][0]["idempotency_key"].startswith("4done-inference-"))
 
     def test_inference_does_not_start_when_placement_is_refused(self):
-        self.outcome = self.refused("local_only_cannot_run", "no room")
+        self.outcome = self.refused("no_image", "no room", cls=ho.NoImage)
         stub = types.ModuleType("fdanyone.pipeline")
         stub.run_pipeline = lambda **kwargs: self.fail("pipeline must not run")
         import inference

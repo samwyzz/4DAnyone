@@ -15,3 +15,5 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | 0001 | GPU jobs (inference, reconstruct, render) take a lease from the GPU orchestrator | active | fdanyone/orchestrator.py, inference.py, reconstruct.py |
 | 0002 | The lease goes through the hyperfuel-orchestrator-py client, not an own HTTP copy | active | fdanyone/orchestrator.py, requirements.txt |
 | 0003 | GPU jobs are placed with place(): local first, cloud once an image exists, never refused for size | active | fdanyone/orchestrator.py, inference.py, reconstruct.py, requirements.txt |
+| 0004 | The job is always private_vetted and capped; NoImage replaces the local_only stopgap | active | fdanyone/orchestrator.py, requirements.txt |
+| 0005 | Dependencies are locked with `uv pip compile` (requirements*.lock, hashes) | active | requirements.txt, requirements-gui.txt, requirements-4dgs.txt, requirements*.lock |
