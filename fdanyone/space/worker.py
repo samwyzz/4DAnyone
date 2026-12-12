@@ -1,12 +1,20 @@
-"""Execute the ordinary inference entrypoint in an owned, cancellable process."""
+"""Execute the ordinary inference entrypoint in an owned, cancellable process.
+
+Started by `JobManager` through `hyperfuel_media.run_engine` (engine-worker contract version 1): argument 1 is the `job.json`
+the layer wrote (`params` = the inference options), progress stays in `status.json` beside it, and the last stdout line is the
+contract's `result` line. Everything else printed here (tracebacks, tqdm) is a log line to the parent.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 import traceback
 from pathlib import Path
+
+from hyperfuel_media import worker as contract
 
 
 def write_status(path: Path, message: str, fraction: float, **fields) -> None:
@@ -26,9 +34,10 @@ class ProgressHandler(logging.Handler):
         write_status(self.path, record.getMessage(), float(record.fraction))
 
 
-def main(request_path: str) -> int:
-    request = Path(request_path)
-    status = request.with_name("status.json")
+def main(job_path: str) -> int:
+    # Avoid oversubscribing a shared workstation during video preparation (was set by the parent before the layer).
+    os.environ.setdefault("OMP_NUM_THREADS", "8")
+    status = Path(job_path).with_name("status.json")
     logger = logging.getLogger("fdanyone.progress")
     logger.setLevel(logging.INFO)
     handler = ProgressHandler(status)
@@ -36,15 +45,17 @@ def main(request_path: str) -> int:
     try:
         from inference import inference
 
-        options = json.loads(request.read_text())
+        options = contract.load_job(["worker", job_path])["params"]
         summary = inference(**options)
         write_status(status, "Inference complete", 1.0, summary=summary)
     except Exception as exc:
         write_status(status, str(exc) or type(exc).__name__, 0.0, error=True)
         traceback.print_exc()
+        contract.result(ok=False, error=str(exc) or type(exc).__name__)
         return 1
     finally:
         logger.removeHandler(handler)
+    contract.result(ok=True, data={"summary": summary})
     return 0
 
 

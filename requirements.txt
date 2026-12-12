@@ -24,5 +24,7 @@ transformers>=5.17,<5.18
 typing-extensions>=4.10,<5
 ultralytics==8.3.253
 yacs>=0.1,<1
+hyperfuel-ledger @ git+https://github.com/samwyzz/hyperfuel.git@hyperfuel-ledger-v0.2.0#subdirectory=layers/ledger/python
+hyperfuel-media @ git+https://github.com/samwyzz/hyperfuel.git@hyperfuel-media-v0.1.1#subdirectory=layers/media/python
 hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@hyperfuel-orchestrator-py-v0.4.2#subdirectory=layers/orchestrator/python
 hyperfuel-paths @ git+https://github.com/samwyzz/hyperfuel.git@hyperfuel-paths-v0.2.0#subdirectory=layers/paths/python

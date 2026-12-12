@@ -14,7 +14,7 @@ fdanyone/reconstruction/ (4DGS, own CUDA kernels)   fdanyone/nerfstudio/ (export
 ```
 
 Rules: the inference pipeline never imports the UI; the UI starts inference in an owned subprocess (`space/worker.py`,
-`space/jobs.py`) so a cancel kills the whole tree; `reconstruction/` does not import the generation runtime. Guard: ARCH-01 in `.claude/rules/layers.md`, and `tests/` import modules without the UI.
+`space/jobs.py`, started by `hyperfuel_media.run_engine`, decision 0007) so a cancel, a closed Space or a dead parent kills the whole tree; `reconstruction/` does not import the generation runtime. Guard: ARCH-01 in `.claude/rules/layers.md`, and `tests/` import modules without the UI.
 
 ## 2. Where things live
 

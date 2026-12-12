@@ -5,6 +5,7 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -15,8 +16,11 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from fdanyone.errors import ConfigurationError, FourDAnyoneError
+from hyperfuel_media import EngineError, EngineManifest, run_engine
+
+from fdanyone.errors import ConfigurationError
 from fdanyone.io import lock_output, remove_tree, resolve_output_path, sha256_file
+from fdanyone.orchestrator import vram_mb
 from fdanyone.output_directory import OutputDirectory
 from fdanyone.run_request import REQUEST_FILE, read_run_request, save_run_request
 from fdanyone.space.monitor import RunMonitor
@@ -26,7 +30,34 @@ from fdanyone.space.source import probe_input
 from fdanyone.space.task import SavedTask, SpaceConfig, ensure_new_output, read_task, saved_request, source_matches
 
 FINISHED = {"complete", "failed", "cancelled"}
+TQDM_BAR = re.compile(r"\d+%\|")
 REPOSITORY = Path(__file__).resolve().parents[2]
+
+
+class RunLog:
+    """Write the worker's log lines to `inference.log` the way a terminal shows them: a progress bar redraws its own line
+    (carriage return, which the console tail understands) and the next ordinary line starts a new one. The media layer splits
+    the worker's output into lines, so the bar updates are rejoined here."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.in_bar = False
+
+    def event(self, event: dict) -> None:
+        if event.get("type") != "log" or not event.get("msg"):
+            return                      # progress is in status.json; protocol lines are not log text
+        text = str(event["msg"])
+        bar = bool(TQDM_BAR.search(text))
+        if self.in_bar and not bar:
+            self.stream.write("\n")
+        self.stream.write(text + ("\r" if bar else "\n"))
+        self.stream.flush()
+        self.in_bar = bar
+
+    def close(self) -> None:
+        if self.in_bar:
+            self.stream.write("\n")
+            self.in_bar = False
 
 
 @dataclass
@@ -76,6 +107,8 @@ def stop_process_group(process: subprocess.Popen, grace_seconds: float = 3.0) ->
 
 class JobManager:
     """One output and its inference lifetime, shared by all browser sessions."""
+
+    WORKER = "fdanyone.space.worker"   # the engine-worker module (or script path) run_engine starts; tests substitute a stand-in
 
     def __init__(self, config: SpaceConfig):
         if config.video_path is None:
@@ -304,54 +337,40 @@ class JobManager:
             job.message = status["message"]
             job.monitor.status(status)
 
-    def _command(self, request: Path) -> list[str]:
-        return [sys.executable, "-u", "-m", "fdanyone.space.worker", str(request)]
+    def _poll_status(self, job: Job, stop: threading.Event) -> None:
+        """Feed the run monitor from the worker's `status.json` while it runs (the worker's progress channel)."""
+        while not stop.is_set():
+            try:
+                status = json.loads((job.directory / "status.json").read_text())
+            except (OSError, ValueError):
+                pass
+            else:
+                self._status(job, status)
+            stop.wait(0.3)
 
     def _run(self, job: Job) -> None:
-        process = None
         try:
             job.check_cancelled()
-            request = job.directory / "request.json"
             self._update(job, state="running", message="Starting inference")
-            environment = os.environ.copy()
-            environment["PYTHONPATH"] = str(REPOSITORY)
-            environment.pop("PYTHONHOME", None)
-            # Avoid oversubscribing a shared workstation during video preparation.
-            environment.setdefault("OMP_NUM_THREADS", "8")
-            with (job.directory / "inference.log").open("w") as log:
-                process = subprocess.Popen(
-                    self._command(request),
-                    cwd=REPOSITORY,
-                    env=environment,
-                    stdin=subprocess.DEVNULL,
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-                while process.poll() is None:
-                    job.check_cancelled()
+            # The worker is started by the media layer (decision 0007): bound to this process, so a cancel, a closed Space or a
+            # dead parent ends the worker and everything it started. It takes its own GPU lease (`gpu_lease`), so no placer here.
+            manifest = EngineManifest(name="inference", python=sys.executable, module=self.WORKER,
+                                      vram_mb=vram_mb("inference"), cwd=str(REPOSITORY))
+            stop = threading.Event()
+            poller = threading.Thread(target=self._poll_status, args=(job, stop), name="inference-status", daemon=True)
+            poller.start()
+            try:
+                with (job.directory / "inference.log").open("w", encoding="utf-8", newline="") as log:
+                    writer = RunLog(log)
                     try:
-                        status = json.loads((job.directory / "status.json").read_text())
-                    except (OSError, ValueError):
-                        pass
-                    else:
-                        self._status(job, status)
-                    job.cancel_event.wait(0.3)
+                        run_engine(manifest, str(uuid.UUID(job.token)), job.options, job.directory,
+                                   on_event=lambda event: writer.event(event), cancel=job.cancel_event)
+                    finally:
+                        writer.close()
+            finally:
+                stop.set()
+                poller.join()
             job.check_cancelled()
-            if process.returncode:
-                # A crashed parent may leave a model worker in its process group.
-                stop_process_group(process)
-                try:
-                    status = json.loads((job.directory / "status.json").read_text())
-                except (OSError, ValueError, KeyError):
-                    status = {}
-                if status.get("error") and status.get("message"):
-                    message = status["message"]
-                else:
-                    message = f"Inference exited with code {process.returncode}. See the run log."
-                    if status.get("message"):
-                        message += f" Last stage: {status['message']}."
-                raise FourDAnyoneError(message)
             from fdanyone.space.viewer import read_result
 
             # Inference completes when its published result is valid. Scene
@@ -360,12 +379,24 @@ class JobManager:
             job.check_cancelled()
             self._update(job, state="complete", message="Complete")
         except concurrent.futures.CancelledError:
-            if process is not None:
-                stop_process_group(process)
             self._update(job, state="cancelled", message="Stopped. Resume inference or delete the saved output.")
+        except EngineError as exc:
+            if job.cancel_event.is_set():
+                self._update(job, state="cancelled", message="Stopped. Resume inference or delete the saved output.")
+                return
+            try:
+                status = json.loads((job.directory / "status.json").read_text())
+            except (OSError, ValueError, KeyError):
+                status = {}
+            if status.get("error") and status.get("message"):
+                message = status["message"]
+            else:
+                match = re.search(r"exited with code (\d+)", str(exc))
+                message = f"Inference exited with code {match.group(1)}. See the run log." if match else f"{exc}. See the run log."
+                if status.get("message"):
+                    message += f" Last stage: {status['message']}."
+            self._update(job, state="failed", message=f"Failed: {message}")
         except Exception as exc:
-            if process is not None and process.poll() is None:
-                stop_process_group(process)
             self._update(job, state="failed", message=f"Failed: {exc}")
 
     def close(self) -> None:

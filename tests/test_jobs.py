@@ -14,18 +14,24 @@ import os
 
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
+import contextlib
+import io
 import json
+import subprocess
 import sys
 import tempfile
 import textwrap
 import time
+import types
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY))
 
+from fdanyone.errors import FourDAnyoneError  # noqa: E402
 from fdanyone.space import jobs  # noqa: E402
 from fdanyone.space.task import SpaceConfig  # noqa: E402
 
@@ -68,7 +74,7 @@ HANG = """
 
 def use_worker(manager: jobs.JobManager, script: Path) -> None:
     """Tell the runner to start `script` instead of the real worker."""
-    manager._command = lambda request: [sys.executable, "-u", str(script), str(request)]
+    manager.WORKER = str(script)
 
 
 class RunnerTests(unittest.TestCase):
@@ -84,11 +90,12 @@ class RunnerTests(unittest.TestCase):
         script = self.tmp / "worker.py"
         script.write_text(textwrap.dedent(source).format(**format_fields) if format_fields else textwrap.dedent(source), encoding="utf-8")
         use_worker(self.manager, script)
-        directory = self.tmp / "cache" / "jobs" / "t1"
+        token = uuid.uuid4().hex    # what JobManager.submit makes
+        directory = self.tmp / "cache" / "jobs" / token
         directory.mkdir(parents=True)
         payload = {"video_path": str(self.tmp / "in.mp4"), "output_dir": str(self.tmp / "out")}
         (directory / "request.json").write_text(json.dumps(payload), encoding="utf-8")
-        job = jobs.Job("t1", directory, self.tmp / "out", payload)
+        job = jobs.Job(token, directory, self.tmp / "out", payload)
         self.manager.job = job
         job.future = self.manager.executor.submit(self.manager._run, job)
         return job
@@ -118,7 +125,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(job.monitor.last_status, (0.2, "Recovering motion", None))
 
     def test_an_invalid_result_fails_the_run_even_when_the_worker_exited_cleanly(self):
-        with mock.patch("fdanyone.space.viewer.read_result", side_effect=jobs.FourDAnyoneError("result is incomplete")):
+        with mock.patch("fdanyone.space.viewer.read_result", side_effect=FourDAnyoneError("result is incomplete")):
             job = self.finish(self.start(SUCCESS))
         self.assertEqual((job.state, job.message), ("failed", "Failed: result is incomplete"))
 
@@ -161,20 +168,97 @@ class RunnerTests(unittest.TestCase):
         self.manager.close()
         self.assertEqual(job.state, "cancelled")
 
-    def test_the_worker_runs_in_the_repository_with_its_modules_importable(self):
+    def test_the_worker_runs_in_the_repository(self):
         script = """
-            import os, sys
+            import os
             print("cwd=" + os.getcwd(), flush=True)
-            print("home=" + repr(os.environ.get("PYTHONHOME")), flush=True)
-            import fdanyone
-            print("import ok " + os.path.dirname(fdanyone.__file__), flush=True)
             print('{"type": "result", "ok": true, "data": {}}', flush=True)
         """
         with mock.patch("fdanyone.space.viewer.read_result", return_value=None):
             job = self.finish(self.start(script))
-        log = self.log(job)
-        self.assertIn(f"cwd={jobs.REPOSITORY}", log)
-        self.assertIn("import ok", log)
+        self.assertIn(f"cwd={jobs.REPOSITORY}", self.log(job))
+
+    def test_the_real_worker_module_is_importable_from_the_repository_without_a_pythonpath(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+        run = subprocess.run([sys.executable, "-m", jobs.JobManager.WORKER], cwd=jobs.REPOSITORY, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotIn("No module named", run.stderr)
+        self.assertIn("IndexError", run.stderr)      # reached main() and found no job file argument: the module resolved
+
+    def test_the_real_worker_reads_its_params_from_job_json_and_ends_with_a_result_line(self):
+        from fdanyone.space import worker
+
+        directory = self.tmp / "w"
+        directory.mkdir()
+        job_file = directory / "job.json"
+        job_file.write_text(json.dumps({"contract": 1, "id": "x", "engine": "inference", "params": {"video_path": "v.mp4"}, "settings": {}, "out_dir": str(directory / "out")}), encoding="utf-8")
+        seen = {}
+
+        def fake_inference(**options):
+            seen.update(options)
+            return {"frames": 7}
+
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, {"inference": types.SimpleNamespace(inference=fake_inference)}), contextlib.redirect_stdout(out):
+            code = worker.main(str(job_file))
+        self.assertEqual((code, seen), (0, {"video_path": "v.mp4"}))
+        result = json.loads(out.getvalue().strip().splitlines()[-1])
+        self.assertEqual((result["type"], result["ok"], result["data"]), ("result", True, {"summary": {"frames": 7}}))
+        self.assertEqual(json.loads((directory / "status.json").read_text())["summary"], {"frames": 7})
+
+    def test_the_real_worker_reports_a_failure_in_status_and_in_a_failed_result_line(self):
+        from fdanyone.space import worker
+
+        directory = self.tmp / "w2"
+        directory.mkdir()
+        job_file = directory / "job.json"
+        job_file.write_text(json.dumps({"contract": 1, "params": {}}), encoding="utf-8")
+
+        def broken(**options):
+            raise RuntimeError("no person found")
+
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, {"inference": types.SimpleNamespace(inference=broken)}), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = worker.main(str(job_file))
+        self.assertEqual(code, 1)
+        result = json.loads(out.getvalue().strip().splitlines()[-1])
+        self.assertEqual((result["ok"], result["error"]), (False, "no person found"))
+        status = json.loads((directory / "status.json").read_text())
+        self.assertEqual((status["message"], status["error"]), ("no person found", True))
+
+    def test_cancel_ends_the_workers_whole_process_tree_including_a_grandchild(self):
+        script = """
+            import subprocess, sys, time
+            from pathlib import Path
+            child = Path(sys.argv[1]).with_name("child.beat")
+            subprocess.Popen([sys.executable, "-c", "import time, sys\\nwhile True:\\n    open(sys.argv[1], 'w').write(str(time.time())); time.sleep(0.1)", str(child)])
+            beat = Path(sys.argv[1]).with_name("worker.beat")
+            while True:
+                beat.write_text(str(time.time()))
+                time.sleep(0.1)
+        """
+        job = self.start(script)
+        beats = [job.directory / "worker.beat", job.directory / "child.beat"]
+        deadline = time.time() + 20
+        while not all(b.exists() for b in beats) and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(all(b.exists() for b in beats), "the worker tree never started")
+        self.manager.cancel(job.token)
+        self.finish(job)
+        time.sleep(0.6)
+        seen = [b.stat().st_mtime for b in beats]
+        time.sleep(0.8)
+        self.assertEqual([b.stat().st_mtime for b in beats], seen, "part of the worker tree is still running")
+
+    def test_progress_bars_redraw_one_line_and_the_next_line_starts_fresh(self):
+        stream = io.StringIO(newline="")
+        writer = jobs.RunLog(stream)
+        for text in ("loading", "step:  10%|#  | 1/10 [00:01<00:09]", "step:  20%|## | 2/10 [00:02<00:08]", "done"):
+            writer.event({"type": "log", "msg": text})
+        writer.event({"type": "progress", "msg": "ignored"})
+        writer.event({"type": "output", "path": "x"})
+        writer.close()
+        self.assertEqual(stream.getvalue(), "loading\nstep:  10%|#  | 1/10 [00:01<00:09]\rstep:  20%|## | 2/10 [00:02<00:08]\r\ndone\n")
 
 
 if __name__ == "__main__":
