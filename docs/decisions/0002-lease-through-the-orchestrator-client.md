@@ -7,7 +7,7 @@
 
 Decision 0001 chose an ad-hoc lease taken in process. `fdanyone/orchestrator.py` carried its own urllib calls, URL discovery
 (`HYPERFUEL_ORCH_URL` only) and error mapping, a copy of what live-portrait-audio and intelligence-engine also wrote. The platform
-released one client for all three: `hyperfuel-orchestrator-py` (hyperfuel decision 0012, tag `hyperfuel-orchestrator-py-v0.1.1`).
+released one client for all three: `hyperfuel-orchestrator-py` (hyperfuel decision 0012, tag `hyperfuel-orchestrator-py-v0.2.0`).
 
 ## Options considered
 
