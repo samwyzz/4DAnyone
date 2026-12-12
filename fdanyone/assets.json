@@ -1,0 +1,578 @@
+{
+  "version": 1,
+  "assets": {
+    "4danyone/model.safetensors": {
+      "root": "models",
+      "path": "4done/4danyone/model.safetensors",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "4danyone/model.safetensors"
+      },
+      "sha256": "aff60b0db2d333bd9e960a9cf3333cc8dd40fe76614a22f75a0da72be4e8289f",
+      "size": 12296825310,
+      "licence": {
+        "id": "apache-2.0"
+      }
+    },
+    "4danyone/smplx_to_goliath70.pt": {
+      "root": "models",
+      "path": "4done/4danyone/smplx_to_goliath70.pt",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "4danyone/smplx_to_goliath70.pt"
+      },
+      "sha256": "725139e6cd14f986cd835468b2d62ca7abb9ffe29beb204d11f816e8e3fab40f",
+      "size": 541437,
+      "licence": {
+        "id": "sapiens2-license",
+        "url": "https://huggingface.co/AntResearch/4DAnyone/blob/4c80e87b805a5f8461cf339cdbe2fb4249e585aa/licenses/SAPIENS2-LICENSE.txt",
+        "notes": "Apache-2.0 regression weights; the MHR70/Goliath keypoint schema inside is Meta Sapiens2 licensed"
+      }
+    },
+    "4danyone/Wan2.2_VAE.pth": {
+      "root": "models",
+      "path": "4done/4danyone/Wan2.2_VAE.pth",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "4danyone/Wan2.2_VAE.pth"
+      },
+      "sha256": "20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36",
+      "size": 2818839170,
+      "licence": {
+        "id": "apache-2.0"
+      }
+    },
+    "4danyone/prompt_context.safetensors": {
+      "root": "models",
+      "path": "4done/4danyone/prompt_context.safetensors",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "4danyone/prompt_context.safetensors"
+      },
+      "sha256": "50a71c4447c2121837f09619946a8190e2bddd76ed1baffac0a5f1b3b430a669",
+      "size": 4194840,
+      "licence": {
+        "id": "apache-2.0"
+      }
+    },
+    "4danyone/Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors": {
+      "root": "models",
+      "path": "4done/4danyone/Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "4danyone/Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors"
+      },
+      "sha256": "0ace5244e3d1256f884662c261b017249796cf5b95f05d5ed93cc02a478967b8",
+      "size": 332348584,
+      "licence": {
+        "id": "cc-by-nc-sa-4.0",
+        "commercial": false,
+        "notes": "Wan2.2-TI2V-5B-Turbo difference-LoRA (Kijai mirror); licence inherited from the upstream Turbo model"
+      }
+    },
+    "gvhmr/gvhmr_siga24_release.ckpt": {
+      "root": "models",
+      "path": "4done/gvhmr/gvhmr_siga24_release.ckpt",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "gvhmr/gvhmr_siga24_release.ckpt"
+      },
+      "sha256": "4fae7da2de388d5da3514cb27a2d003f364dacb280e9cf88972b710e589c6b91",
+      "size": 163508011,
+      "licence": {
+        "id": "gvhmr-research-non-profit",
+        "commercial": false,
+        "notes": "GVHMR: education, research and non-profit use only",
+        "url": "https://huggingface.co/AntResearch/4DAnyone/blob/4c80e87b805a5f8461cf339cdbe2fb4249e585aa/licenses/GVHMR-LICENSE.txt"
+      }
+    },
+    "gvhmr/epoch=10-step=25000.ckpt": {
+      "root": "models",
+      "path": "4done/gvhmr/epoch=10-step=25000.ckpt",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "gvhmr/epoch=10-step=25000.ckpt"
+      },
+      "sha256": "2dcf79638109781d1ae5f5c44fee5f55bc83291c210653feead9b7f04fa6f20e",
+      "size": 2709494041,
+      "licence": {
+        "id": "mit"
+      }
+    },
+    "gvhmr/vitpose-h-multi-coco.pth": {
+      "root": "models",
+      "path": "4done/gvhmr/vitpose-h-multi-coco.pth",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "gvhmr/vitpose-h-multi-coco.pth"
+      },
+      "sha256": "50e33f4077ef2a6bcfd7110c58742b24c5859b7798fb0eedd6d2215e0a8980bc",
+      "size": 2549075546,
+      "licence": {
+        "id": "apache-2.0"
+      }
+    },
+    "gvhmr/yolov8x.pt": {
+      "root": "models",
+      "path": "4done/gvhmr/yolov8x.pt",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "gvhmr/yolov8x.pt"
+      },
+      "sha256": "c4d5a3f000d771762f03fc8b57ebd0aae324aeaefdd6e68492a9c4470f2d1e8b",
+      "size": 136867539,
+      "licence": {
+        "id": "agpl-3.0"
+      }
+    },
+    "perceptual/imagenet-vgg-verydeep-19-conv.safetensors": {
+      "root": "models",
+      "path": "4done/perceptual/imagenet-vgg-verydeep-19-conv.safetensors",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "perceptual/imagenet-vgg-verydeep-19-conv.safetensors"
+      },
+      "sha256": "0beaf06caed0d0b752022c756bdf1752e941652ea30cf91e593438797f3293db",
+      "size": 61221640,
+      "licence": {
+        "id": "cc-by-4.0"
+      }
+    },
+    "birefnet/BiRefNet_config.py": {
+      "root": "models",
+      "path": "4done/birefnet/BiRefNet_config.py",
+      "source": {
+        "type": "hf",
+        "repo": "ZhengPeng7/BiRefNet",
+        "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+        "file": "BiRefNet_config.py"
+      },
+      "sha256": "e7b8c2a74f6cea6a59553d517f71d47f2c1d90e670a13416af17c25fe2f3dc52",
+      "size": 298,
+      "licence": {
+        "id": "mit"
+      }
+    },
+    "birefnet/birefnet.py": {
+      "root": "models",
+      "path": "4done/birefnet/birefnet.py",
+      "source": {
+        "type": "hf",
+        "repo": "ZhengPeng7/BiRefNet",
+        "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+        "file": "birefnet.py"
+      },
+      "sha256": "208771ae626f653d64128fbf2d6ac9f8e645c5cc5e286258a73ec3322bbfe5ef",
+      "size": 91896,
+      "licence": {
+        "id": "mit"
+      }
+    },
+    "birefnet/config.json": {
+      "root": "models",
+      "path": "4done/birefnet/config.json",
+      "source": {
+        "type": "hf",
+        "repo": "ZhengPeng7/BiRefNet",
+        "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+        "file": "config.json"
+      },
+      "sha256": "c97ea21569daf66b205491a4635147dd3bc42c7c168b89d7d75b53f67ef548ae",
+      "size": 405,
+      "licence": {
+        "id": "mit"
+      }
+    },
+    "birefnet/model.safetensors": {
+      "root": "models",
+      "path": "4done/birefnet/model.safetensors",
+      "source": {
+        "type": "hf",
+        "repo": "ZhengPeng7/BiRefNet",
+        "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+        "file": "model.safetensors"
+      },
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+      "size": 444473596,
+      "licence": {
+        "id": "mit"
+      }
+    },
+    "data/source/pexels/10331522-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/10331522-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/10331522-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "f7551ee0db0b1cb9d40a3404f105da828fd33fb06368f1cee923bf6c3bcd166e",
+      "size": 16464019,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/15443888_1080_1920_100fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/15443888_1080_1920_100fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/15443888_1080_1920_100fps.mp4"
+      },
+      "sha256": "fb68cbc2f79e4ad0bee1a92044dc524c138b85349bff3c2a72950b8609df9cdc",
+      "size": 6909791,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/2785536-uhd_2160_3840_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/2785536-uhd_2160_3840_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/2785536-uhd_2160_3840_25fps.mp4"
+      },
+      "sha256": "c1f9462b062b407f8ce8c8ba93923eba0cb4bf46ebf96e6927c4268a5b2a0699",
+      "size": 16393845,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5385965-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5385965-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5385965-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "a3faf0c332b00cc50b8b79957a53482bc36f36f13e5ffb8bcae401778b566081",
+      "size": 11830020,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5390224-uhd_2160_4096_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5390224-uhd_2160_4096_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5390224-uhd_2160_4096_30fps.mp4"
+      },
+      "sha256": "aa7254c9e823ab8ec21d205eba33112e6495d8fe38a34b1940b01f6c370a459f",
+      "size": 10436177,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5390836-uhd_2160_4096_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5390836-uhd_2160_4096_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5390836-uhd_2160_4096_30fps.mp4"
+      },
+      "sha256": "91ce7c5125d9e2b3c51875d7872730da01a0ca8fb346a2d5380ed080ca2a346e",
+      "size": 9204105,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5435720-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5435720-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5435720-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "25dba510cb241454b59d9ae1c8163b2d97375d396576d176e44c58b7f2b33219",
+      "size": 22893953,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5885633-hd_1080_1920_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5885633-hd_1080_1920_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5885633-hd_1080_1920_25fps.mp4"
+      },
+      "sha256": "b537fceb3c0a0902df8b1185e7c615e53bc8ad249a514a275717e058681dc7ac",
+      "size": 4230726,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/5999210-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/5999210-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/5999210-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "473774aa6084f5aeafcfa9bdab5fc06ca0df750a2f532bb0119796d507acac52",
+      "size": 11132933,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/6003989-uhd_2160_3840_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/6003989-uhd_2160_3840_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/6003989-uhd_2160_3840_30fps.mp4"
+      },
+      "sha256": "cfc1ac20b0a89d5300c838c2bde868850489c0cb15ec0a782261f366b7e3caf2",
+      "size": 13484784,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/6191453-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/6191453-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/6191453-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "60584c8d1e05e6ee07eacfed4fc2ff31d083093dad6fea3d1835c1f25f0960ff",
+      "size": 12630019,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/6616344-hd_1080_1920_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/6616344-hd_1080_1920_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/6616344-hd_1080_1920_25fps.mp4"
+      },
+      "sha256": "745c933f3ba80869aa001aa7d3006e4afeb6283ad7d3be8bbd033491c5e8b7f4",
+      "size": 5536404,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/6980035-uhd_2160_4096_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/6980035-uhd_2160_4096_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/6980035-uhd_2160_4096_30fps.mp4"
+      },
+      "sha256": "9e324e9648e70b6f12a253cfee27bb366585fa9f0a98fa4a73015b4a2481ba00",
+      "size": 15709851,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/7017803-hd_1080_1920_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/7017803-hd_1080_1920_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/7017803-hd_1080_1920_30fps.mp4"
+      },
+      "sha256": "f2cbff741f0f58e489fe52d2fba0d35bc14d7fb4110f32499f890d8ae3777f91",
+      "size": 4120271,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/7080903-hd_1080_1920_30fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/7080903-hd_1080_1920_30fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/7080903-hd_1080_1920_30fps.mp4"
+      },
+      "sha256": "e8371db44841fbec5992e57bf7469af9f00862d8756a8ab0601f28d9b1b64d2a",
+      "size": 5074590,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/7341232-uhd_2160_3840_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/7341232-uhd_2160_3840_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/7341232-uhd_2160_3840_25fps.mp4"
+      },
+      "sha256": "18f30e8e20334d72bd246a30552f31989e638b81a1b9856ae5bf0102cdb2c59d",
+      "size": 12928639,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/7480858-uhd_2160_3840_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/7480858-uhd_2160_3840_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/7480858-uhd_2160_3840_25fps.mp4"
+      },
+      "sha256": "da51450f3f5f14e40af16f793932e3ed65a7463744e1eaea93528159d6eb0b65",
+      "size": 10166302,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/7716891-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/7716891-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/7716891-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "d9ee4a391c558ded02296930dcb7aec1ec811a929ac224717b6c7e8db53d43bd",
+      "size": 7101015,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/8059623-hd_1080_1920_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/8059623-hd_1080_1920_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/8059623-hd_1080_1920_25fps.mp4"
+      },
+      "sha256": "bbdc34d0a3c028c94a3e0198bc04a187541e2c6464c861a45f4c10c5f24eaa63",
+      "size": 4088764,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "data/source/pexels/8431510-uhd_2160_4096_25fps.mp4": {
+      "root": "data",
+      "path": "4done/examples/source/pexels/8431510-uhd_2160_4096_25fps.mp4",
+      "source": {
+        "type": "hf",
+        "repo": "AntResearch/4DAnyone",
+        "revision": "4c80e87b805a5f8461cf339cdbe2fb4249e585aa",
+        "file": "data/source/pexels/8431510-uhd_2160_4096_25fps.mp4"
+      },
+      "sha256": "8c749d4641cca90827b9b6170986c5d829d74faad3df4f2951a3550a6a28e433",
+      "size": 8512840,
+      "licence": {
+        "id": "pexels",
+        "url": "https://www.pexels.com/license/",
+        "notes": "Pexels example clips: free to use and modify, no attribution required; not on the layer's permissive list, so accepted once"
+      }
+    },
+    "smplx/SMPLX_NEUTRAL.npz": {
+      "root": "models",
+      "path": "4done/body_models/smplx/SMPLX_NEUTRAL.npz",
+      "source": {
+        "type": "url",
+        "url": "https://download.is.tue.mpg.de/download.php?domain=smplx&sfile=models_smplx_v1_1.zip"
+      },
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "licence": {
+        "id": "smpl-x-license",
+        "commercial": false,
+        "gated": true,
+        "url": "https://smpl-x.is.tue.mpg.de/modellicense.html",
+        "notes": "SMPL-X: registration and licence acceptance on the MPI site, authenticated download of a zip; UNPINNED (no sha256 known until the owner's licensed copy is adopted), so the layer can only refuse it"
+      }
+    }
+  }
+}

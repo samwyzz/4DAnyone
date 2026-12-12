@@ -1,8 +1,9 @@
-"""Download the published 4DAnyone assets from Hugging Face.
+"""Place the published 4DAnyone assets through hyperfuel-assets (``fdanyone.model_assets``).
 
-Missing model checkpoints and bundled example clips are fetched automatically
-when inference needs them; the scripts under ``scripts/`` pre-fetch the same
-files. SMPL-X is licensed separately, so first-run inference starts its
+Missing model checkpoints and bundled example clips are placed automatically
+when inference needs them (pinned source, sha256, licence gate: decision 0006);
+the scripts under ``scripts/`` pre-place the same files. SMPL-X is licensed
+separately and never downloaded by the layer, so first-run inference starts its
 interactive installer only when a terminal is available.
 """
 
@@ -21,14 +22,13 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from fdanyone import model_assets
 from fdanyone.assets import (
     BIREFNET_DIR,
     BIREFNET_FILES,
-    BIREFNET_REPO_ID,
     BIREFNET_REVISION,
     EXAMPLE_FILES,
     GVHMR_LINKS,
-    HF_REPO_ID,
     HF_REVISION,
     MODEL_FILES,
     PERCEPTUAL_VGG19,
@@ -44,42 +44,21 @@ SMPLX_DOWNLOAD_URL = "https://download.is.tue.mpg.de/download.php?domain=smplx&s
 SMPLX_ARCHIVE_MEMBER = ("models", "smplx", "SMPLX_NEUTRAL.npz")
 
 
-def _snapshot(
-    allow_patterns: list[str],
-    local_dir: Path,
-    *,
-    repo_id: str = HF_REPO_ID,
-    revision: str = HF_REVISION,
-) -> None:
+def _place(asset: str, model_dir: Path, relative: str) -> Path:
+    """Place one pinned asset through the layer (licence gate first) and expose it at ``model_dir/relative``."""
     try:
-        from huggingface_hub import snapshot_download
-    except ImportError as exc:
-        raise AssetError("Install requirements.txt before downloading assets.") from exc
-
-    try:
-        snapshot_download(
-            repo_id=repo_id,
-            revision=revision,
-            allow_patterns=allow_patterns,
-            local_dir=local_dir,
-        )
-    except Exception as exc:
+        return model_assets.ensure_into(asset, model_dir, relative)
+    except model_assets.LicenceRefused as exc:
         raise AssetError(
-            f"Could not download {repo_id}@{revision}. Check the network connection and Hugging Face access."
-        ) from exc
+            f"{exc}\nThe licence of this file is not accepted yet and it was not downloaded. Accepting it is the owner's decision: "
+            "set HYPERFUEL_ASSETS_ACCEPT=<licence id> (or run the CLI with --accept-licence); it is recorded once per licence version."
+        ) from None
 
 
 def ensure_foreground_model(model_dir: str | Path = "models") -> Path:
     root = Path(model_dir).expanduser().resolve() / BIREFNET_DIR
-    missing = [relative for relative in BIREFNET_FILES if not (root / relative).is_file()]
-    if missing:
-        LOGGER.info("Downloading BiRefNet foreground model (first run only)")
-        _snapshot(
-            missing,
-            root,
-            repo_id=BIREFNET_REPO_ID,
-            revision=BIREFNET_REVISION,
-        )
+    for relative in BIREFNET_FILES:
+        _place(f"{BIREFNET_DIR}/{relative}", root.parent, f"{BIREFNET_DIR}/{relative}")
     return root
 
 
@@ -140,29 +119,22 @@ def ensure_models(
     model_dir: str | Path = "models",
     gvhmr_root: str | Path = "third_party/GVHMR",
 ) -> Path:
-    """Download any missing published model file and refresh the GVHMR links."""
+    """Place every published model file through the layer and refresh the GVHMR links."""
 
     require_gvhmr_checkout(gvhmr_root)
     models = Path(model_dir).expanduser().resolve()
-    missing = [relative for relative in MODEL_FILES if not (models / relative).is_file()]
-    if missing:
-        LOGGER.info("Downloading %d model files from %s (first run only)", len(missing), HF_REPO_ID)
-        # Repository paths match the local layout, so download straight into
-        # place; huggingface_hub stages and resumes partial files itself.
-        _snapshot(missing, models)
+    for relative in MODEL_FILES:
+        _place(relative, models, relative)
     ensure_foreground_model(models)
     create_classic_gvhmr_links(models, gvhmr_root, require_smplx=False)
     return models
 
 
 def ensure_perceptual_vgg19(model_dir: str | Path = "models") -> Path:
-    """Download only the optional VGG-19 reconstruction asset when missing."""
+    """Place only the optional VGG-19 reconstruction asset."""
 
     models = Path(model_dir).expanduser().resolve()
-    destination = models / PERCEPTUAL_VGG19
-    if not destination.is_file():
-        LOGGER.info("Downloading the perceptual VGG-19 model (first use only)")
-        _snapshot([PERCEPTUAL_VGG19], models)
+    _place(PERCEPTUAL_VGG19, models, PERCEPTUAL_VGG19)
     return resolve_perceptual_vgg19(models)
 
 
@@ -170,38 +142,29 @@ def download_model(
     model_dir: str = "models",
     gvhmr_root: str = "third_party/GVHMR",
 ) -> dict[str, str]:
-    """Download the published model checkpoints."""
+    """Place the published model checkpoints (pinned, verified, licence-gated)."""
 
     models = ensure_models(model_dir, gvhmr_root)
     return {
         "models": str(models),
+        "placed": str(model_assets.models_root()),
         "revision": HF_REVISION,
         "foreground_revision": BIREFNET_REVISION,
     }
 
 
 def download_example(data_dir: str = "data") -> dict[str, str]:
-    """Download the bundled example clips."""
+    """Place the bundled example clips."""
 
     data = Path(data_dir).expanduser().resolve()
-    destinations = {relative: data / Path(relative).relative_to("data") for relative in EXAMPLE_FILES}
-    missing = [relative for relative, destination in destinations.items() if not destination.is_file()]
-    if missing:
-        # Repository paths carry a leading ``data/`` prefix while --data_dir is
-        # the local root itself, so stage the snapshot and move each file.
-        data.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".download-", dir=data) as temporary:
-            staging = Path(temporary)
-            _snapshot(missing, staging)
-            for relative in missing:
-                destination = destinations[relative]
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                (staging / relative).replace(destination)
+    # Repository paths carry a leading ``data/`` prefix while --data_dir is the local root itself.
+    for relative in EXAMPLE_FILES:
+        _place(relative, data, str(Path(relative).relative_to("data")))
     return {"examples": str(data / "source/pexels"), "revision": HF_REVISION}
 
 
 def ensure_example_video(video_path: str | Path) -> Path:
-    """Fetch a bundled example clip when its expected file is missing."""
+    """Place a bundled example clip when its expected file is missing."""
 
     path = Path(video_path).expanduser()
     if path.is_file():
@@ -209,15 +172,8 @@ def ensure_example_video(video_path: str | Path) -> Path:
     matches = [relative for relative in EXAMPLE_FILES if PurePosixPath(relative).name == path.name]
     if not matches:
         raise AssetError(f"Input video does not exist: {path.resolve()}")
-    LOGGER.info("Downloading the bundled example clip %s", path.name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Stage beside the destination so the final rename stays on one filesystem.
-    # Each invocation owns its staging directory. Concurrent first-use downloads
-    # must not move or remove another invocation's files.
-    with tempfile.TemporaryDirectory(prefix=".download-", dir=path.parent) as temporary:
-        staging = Path(temporary)
-        _snapshot(matches[:1], staging)
-        (staging / matches[0]).replace(path)
+    LOGGER.info("Placing the bundled example clip %s", path.name)
+    _place(matches[0], path.parent, path.name)  # the layer's lock file makes concurrent first uses safe
     return path
 
 

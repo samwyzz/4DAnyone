@@ -86,6 +86,14 @@ class JobSpecTests(PlaceTestCase):
         self.assertEqual((job["class"], job["vram_mb"], job["max_wait_s"]), ("batch", orchestrator.VRAM_MB["inference"], 300))
         self.assertIsNone(kwargs["keys_profile"])
 
+    def test_the_lease_owner_is_this_process_and_is_sent_explicitly(self):
+        # hyperfuel-orchestrator-py 0.4.2: a place job states who owns the lease; the worker process holds it while the body runs
+        with orchestrator.gpu_lease("render", "unit"):
+            pass
+        (job, kwargs), = self.calls
+        self.assertEqual(kwargs["owner_pid"], os.getpid())
+        self.assertNotIn("owner_pid", job)  # the client puts it into the job it sends
+
     def test_with_an_image_owner_media_goes_to_vetted_hosts_under_a_cap(self):
         os.environ.update(FDANYONE_CLOUD_IMAGE="registry.example/4done:1", FDANYONE_CLOUD_CAP_NUSD="1000", FDANYONE_MAX_WAIT_S="7")
         with orchestrator.gpu_lease("render", "unit"):

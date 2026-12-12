@@ -26,7 +26,7 @@ Rules: the inference pipeline never imports the UI; the UI starts inference in a
 - `fdanyone/nerfstudio/`: Nerfstudio dataset export.
 - `fdanyone/space/`: optional local Gradio UI (`ui.py`, `server.py`), `jobs.py` job queue with process-tree ownership, `monitor.py`, `gpus.py`.
 - `fdanyone/vendor/`: redistributed third-party inference code with notices.
-- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions, `download`, `io` (crash-safe publication: `lock_output`, `AtomicResultDirectory`, `write_json`, `remove_tree`), `config` (frozen method settings), `orchestrator` (GPU placement through `hyperfuel-orchestrator-py` `place()`: local lease first, cloud once an engine image is configured; needs `hyperfueld` for local runs), `errors`, `cli` (Fire argument check).
+- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions and where files sit in a model folder, `model_assets` + `assets.json` (every model file and example clip placed by hyperfuel-assets, pinned and licence-gated, decision 0006), `download` (calls it; no downloader of its own), `io` (crash-safe publication: `lock_output`, `AtomicResultDirectory`, `write_json`, `remove_tree`), `config` (frozen method settings), `orchestrator` (GPU placement through `hyperfuel-orchestrator-py` `place()`: local lease first, cloud once an engine image is configured; needs `hyperfueld` for local runs), `errors`, `cli` (Fire argument check).
 - `scripts/`: download and Nerfstudio helper scripts. `tests/`: CPU characterization tests. `docs/`: user docs and licence notices.
 - Data, not code: `data/`, `models/`, `outputs/`, `third_party/` (submodule), `.toolchain/`, `.venv/`.
 

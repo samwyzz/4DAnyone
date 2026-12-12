@@ -64,7 +64,7 @@ def idempotency_key(job: str, unit: str) -> str:
 def job_spec(job: str, unit: str) -> dict[str, Any]:
     """The placement job for `job` (a key of VRAM_MB): always `private_vetted` and capped, with an `engine` block only when an
     image is configured. Without one place() still places locally and refuses `no_image` (NoImage) before any hold only when
-    it would have to choose the cloud (hyperfuel-orchestrator-py >= 0.4.1)."""
+    it would have to choose the cloud (hyperfuel-orchestrator-py >= 0.4.1; the owner pid goes with the call, >= 0.4.2)."""
     spec: dict[str, Any] = {
         "idempotency_key": idempotency_key(job, unit),
         "class": "batch",
@@ -103,7 +103,9 @@ def gpu_lease(job: str, unit: str) -> Iterator[int]:
     spec = job_spec(job, unit)
     has_image = "engine" in spec
     try:  # only placing maps to ConfigurationError; the body's own errors pass through
-        placed = hyperfuel_orchestrator.place(spec, keys_profile="cloud" if has_image else None)
+        # The lease belongs to this process (it holds it while the body runs; if it dies the daemon's janitor ends it). Since
+        # hyperfuel-orchestrator-py 0.4.2 a place job states its owner; 4done says it instead of relying on the default.
+        placed = hyperfuel_orchestrator.place(spec, keys_profile="cloud" if has_image else None, owner_pid=os.getpid())
     except hyperfuel_orchestrator.PlacementRefused as exc:
         raise _refusal(exc) from None
     except hyperfuel_orchestrator.CliNotFound as exc:

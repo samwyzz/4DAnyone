@@ -1,8 +1,10 @@
 # Status
 
-As of 2026-12-12, branch `hyperfuel-place041` (worktree `repo/worktrees/place041`). **Update this file at the end of every session.**
+As of 2026-12-12, branch `hyperfuel-assets` (worktree `worktrees/hyperfuel-assets`). **Update this file at the end of every session.**
 
 ## Done
+
+- hyperfuel-assets v0.1.2 and orchestrator-py v0.4.2 (2026-12-12, decision 0006): every checkpoint, BiRefNet file and example clip is placed by the layer from manifest `fdanyone/assets.json` (hub commit pins, sha256 equal to the 14 local files, per-file licences from the repo's LICENSE.md); `fdanyone/download.py` has no downloader left. The 14 model files (15 GB) moved to `D:\models\4done` (rename on D:, all `verify`-ed after); `models/` in the main checkout is a junction to it, the GVHMR hard links survived. SMPL-X is in the manifest only to be refused (gated, unaccepted licence: exit 4 before any request, proved with the real CLI and a request-counting stub; the entry is unpinned and the wrapper never runs it). `hyperfuel-paths` v0.2.0 added (runtimes and models roots). `place()` gets `owner_pid=os.getpid()` explicitly (0.4.2 requires every job to state its owner). Locks regenerated with decision 0005's commands; shared `.venv` synced. 53 CPU tests (was 36). **Owner action**: `ensure` now refuses licences that need acceptance (Turbo LoRA CC BY-NC-SA, GVHMR research/non-profit, Sapiens2, Pexels clips) until `HYPERFUEL_ASSETS_ACCEPT=<ids>` is set or the CLI is run once with `--accept-licence`; I did not accept any.
 
 - Real job shape and lock (2026-12-12, decisions 0004 and 0005): pin `hyperfuel-orchestrator-py` v0.4.1. The `local_only` stopgap is gone: the job is always `private_vetted` and capped, with an `engine` block only when `FDANYONE_CLOUD_IMAGE` is set; `NoImage` (refused before any hold, only when the cloud is chosen) maps to the loud "cloud placement needs a published engine image" error. Smoke against the live daemon 0.4.0 through the real `place()` with the real job (render, 6000 MB, private_vetted, no engine): lease 85 (6000 MB) placed locally and released, `leases: []`, `hyperfuel-cloud list` 0 instances; the job sent was `{class batch, vram_mb 6000, privacy private_vetted, cap_nusd 5000000000, max_wait_s 300}`. The shared `.venv` was synced with `uv pip install --no-deps -r requirements-gui.lock` (36 tests pass there and in a venv built only from `requirements.lock`). Dependencies are locked: `requirements.lock` (base), `requirements-gui.lock`, `requirements-4dgs.lock` (hashes, torch 2.8.0+cu128 from the PyTorch index; install with `uv pip sync <lock> --index-strategy unsafe-best-match`). No yanked package found.
 - Placement (2026-12-12, decision 0003): `gpu_lease(job, unit)` calls `hyperfuel-orchestrator-py` `place()`: local lease first (waits `FDANYONE_MAX_WAIT_S`, default 300 s, for a busy GPU), cloud only with `FDANYONE_CLOUD_IMAGE` (private_vetted, capped). No image: a job that cannot run locally in time fails with "cloud placement needs a published engine image: owner approval for a registry pending, Hyperfuel decision 0013". Idempotency key per unit of work. Inference VRAM 22000 -> 23000 MB (upstream 3090 benchmark, not measured here). 34 CPU tests with a fake `place()` and a fake cloud CLI. Smoke on the live daemon 0.4.0: real `inference.py` took local leases (events lease:79 and lease:80, both released, `leases: []`, 0 cloud instances); the engine then stopped at the missing SMPL-X licence.
@@ -27,7 +29,7 @@ As of 2026-12-12, branch `hyperfuel-place041` (worktree `repo/worktrees/place041
 
 ## Open questions for the owner
 
-- `fdanyone/download.py` has an uncommitted edit in `main` that is not part of this work; it was left untouched.
+- `fdanyone/download.py` has an uncommitted edit in `main` (a hard-link fallback in `_ensure_link` for Windows WinError 1314) that is not part of this work; it was left untouched, and `_ensure_link` is not changed here, so its owner can commit it on top of this branch (`git pull --rebase`) without a conflict. Accept the licences listed under Done to unblock real runs.
 
 ## Backlog (not planned)
 

@@ -17,3 +17,4 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | 0003 | GPU jobs are placed with place(): local first, cloud once an image exists, never refused for size | active | fdanyone/orchestrator.py, inference.py, reconstruct.py, requirements.txt |
 | 0004 | The job is always private_vetted and capped; NoImage replaces the local_only stopgap | active | fdanyone/orchestrator.py, requirements.txt |
 | 0005 | Dependencies are locked with `uv pip compile` (requirements*.lock, hashes) | active | requirements.txt, requirements-gui.txt, requirements-4dgs.txt, requirements*.lock |
+| 0006 | Model files and example clips are placed by hyperfuel-assets v0.1.2, not by `snapshot_download` | active | fdanyone/download.py, fdanyone/model_assets.py, fdanyone/assets.json, requirements.txt |

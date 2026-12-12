@@ -997,7 +997,9 @@ hydra-zen==0.17.2 \
     --hash=sha256:cea75bfd436ab88c16ee980dae7fcac73b1ffa5311a0c1f190a56e86b27781be \
     --hash=sha256:dbf93af235c999e7c9b9059120935ec74dd6587afabf883bb89d168530f65266
     # via -r requirements.txt
-hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@4af0deecbb9750bf86befbc7df5c547f730d0abe#subdirectory=layers/orchestrator/python
+hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@7e89e5b835115cd88c8c089000c98bb8aa61e587#subdirectory=layers/orchestrator/python
+    # via -r requirements.txt
+hyperfuel-paths @ git+https://github.com/samwyzz/hyperfuel.git@a4bf10166809e09f60faf9e2df2f098ef54d55e0#subdirectory=layers/paths/python
     # via -r requirements.txt
 id==1.6.1 \
     --hash=sha256:d0732d624fb46fd4e7bc4e5152f00214450953b9e772c182c1c22964def1a069 \
