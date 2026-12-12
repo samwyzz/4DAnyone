@@ -13,3 +13,4 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | No | Title | Status | Affected paths |
 | --- | --- | --- | --- |
 | 0001 | GPU jobs (inference, reconstruct, render) take a lease from the GPU orchestrator | active | fdanyone/orchestrator.py, inference.py, reconstruct.py |
+| 0002 | The lease goes through the hyperfuel-orchestrator-py client, not an own HTTP copy | active | fdanyone/orchestrator.py, requirements.txt |

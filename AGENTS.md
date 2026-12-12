@@ -26,7 +26,7 @@ Python is the project venv (`.venv`, Python 3.11, in the main checkout; worktree
 - First-party code is `fdanyone/` outside `vendor/`; `fdanyone/vendor/` and `third_party/` are upstream, do not restyle them.
 - The inference pipeline never imports `fdanyone/space/` (UI) or `fdanyone/reconstruction/` generation code (rule ARCH-01).
 - Tests set `CUDA_VISIBLE_DEVICES=""` before importing torch (rule TEST-01).
-- A real run needs `hyperfueld` (GPU orchestrator >= 0.3.0) running: `inference()`, `reconstruct()` and `render()` take a lease via `fdanyone/orchestrator.py` and refuse to start without one (rule GPU-01, decision 0001). `--help` does not need it.
+- A real run needs `hyperfueld` (GPU orchestrator >= 0.3.0) running: `inference()`, `reconstruct()` and `render()` take a lease via `fdanyone/orchestrator.py` (the `hyperfuel-orchestrator-py` client, decision 0002) and refuse to start without one (rule GPU-01, decision 0001). `--help` does not need it.
 - The pre-commit hook must pass and is never bypassed (no `--no-verify`).
 - Commit only your own files (`git add <paths>`, never `-A`); the owner may have uncommitted edits in `main`.
 

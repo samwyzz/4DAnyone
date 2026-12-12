@@ -24,3 +24,4 @@ transformers>=5.17,<5.18
 typing-extensions>=4.10,<5
 ultralytics==8.3.253
 yacs>=0.1,<1
+hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@hyperfuel-orchestrator-py-v0.1.1#subdirectory=layers/orchestrator/python

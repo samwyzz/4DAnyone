@@ -121,7 +121,7 @@ class LeaseTests(DaemonTestCase):
         self.assertIn("start hyperfueld", str(ctx.exception))
 
     def test_a_failed_release_only_warns(self):
-        with self.assertLogs("fdanyone.orchestrator", "WARNING"):
+        with self.assertLogs("hyperfuel_orchestrator", "WARNING"):
             with orchestrator.gpu_lease("render"):
                 self.daemon.shutdown()
                 self.daemon.server_close()
