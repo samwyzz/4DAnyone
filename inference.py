@@ -6,8 +6,8 @@ import os
 import sys
 
 from fdanyone.attention import validate_attention_backend
-from fdanyone.device import configure_inference_cuda_allocator, has_low_memory_gpu
 from fdanyone.errors import FourDAnyoneError
+from fdanyone.orchestrator import configure_inference_cuda_allocator, gpu_lease, is_low_memory
 
 
 def inference(
@@ -65,19 +65,18 @@ def inference(
         reference_video_paths: Optional list of 1–4 synchronized appearance-reference videos.
     """
 
-    # This must run before the first model/PyTorch import. It protects the
-    # reusable 5--6 GiB DiT FFN allocation from allocator fragmentation.
     validate_attention_backend(attention_backend)
-    low_memory = has_low_memory_gpu(gpu_ids)
-    configure_inference_cuda_allocator(use_expandable_segments=low_memory)
-    if attention_backend == "auto" and low_memory:
-        attention_backend = "sdpa"
-    # Keep model imports out of module scope so ``--help`` stays lightweight.
-    from fdanyone.orchestrator import gpu_lease
 
     # The GPU is shared: the machine's orchestrator places the run (decisions 0001, 0003) and a local lease is held for the whole run.
     unit = f"{os.path.abspath(video_path)}|{output_dir}|{start_time}|{seed}|{views_per_layer}|{reference_video_paths}"
-    with gpu_lease("inference", unit):
+    with gpu_lease("inference", unit, devices_named=gpu_ids is not None) as gpu:
+        # This must run before the first model/PyTorch import. It protects the
+        # reusable 5--6 GiB DiT FFN allocation from allocator fragmentation.
+        low_memory = is_low_memory(gpu)
+        configure_inference_cuda_allocator(use_expandable_segments=low_memory)
+        if attention_backend == "auto" and low_memory:
+            attention_backend = "sdpa"
+        # Keep model imports out of module scope so ``--help`` stays lightweight.
         from fdanyone.pipeline import run_pipeline
 
         return run_pipeline(

@@ -6,8 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-from fdanyone.device import select_cuda_device
 from fdanyone.motion.gvhmr import run_gvhmr
+from fdanyone.orchestrator import select_cuda_device
 from fdanyone.video import load_canonical_working_clip
 
 

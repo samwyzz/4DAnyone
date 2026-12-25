@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -25,14 +26,11 @@ sys.path.insert(0, str(REPOSITORY))
 from fdanyone import config  # noqa: E402
 from fdanyone.cli import check_arguments  # noqa: E402
 from fdanyone.errors import FourDAnyoneError  # noqa: E402
-from fdanyone.io import (  # noqa: E402
-    AtomicResultDirectory,
-    lock_output,
-    remove_tree,
-    resolve_output_path,
-    sha256_file,
-    write_json,
-)
+from hyperfuel_media import files  # noqa: E402
+from hyperfuel_media.files import remove_tree, resolve_output_path, sha256_file, write_json  # noqa: E402
+
+AtomicResultDirectory = partial(files.AtomicDirectory, error=FourDAnyoneError)  # as the exporter uses it
+lock_output = partial(files.lock_output, error=FourDAnyoneError)  # as the pipelines use it
 
 SCRATCH = REPOSITORY / ".test-tmp"
 
@@ -50,8 +48,8 @@ def tearDownModule():
 
 class ImportTests(unittest.TestCase):
     def test_core_modules_import_without_cuda(self):
-        for name in ("fdanyone.config", "fdanyone.errors", "fdanyone.io", "fdanyone.cli", "fdanyone.output_directory",
-                     "fdanyone.run_request", "fdanyone.device", "fdanyone.attention"):
+        for name in ("fdanyone.config", "fdanyone.errors", "fdanyone.video", "fdanyone.cli", "fdanyone.output_directory",
+                     "fdanyone.run_request", "fdanyone.orchestrator", "fdanyone.attention"):
             with self.subTest(module=name):
                 importlib.import_module(name)
 

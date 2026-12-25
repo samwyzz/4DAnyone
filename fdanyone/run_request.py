@@ -6,9 +6,10 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from hyperfuel_media.files import sha256_file, write_json
+
 from fdanyone.errors import ConfigurationError
 from fdanyone.inputs import normalize_reference_paths, validate_input_files
-from fdanyone.io import sha256_file, write_json
 
 REQUEST_FILE = ".4danyone-request.json"
 REQUEST_VERSION = 2

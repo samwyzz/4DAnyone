@@ -10,8 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from hyperfuel_media.files import sha256_file
+
 from fdanyone.errors import AssetError
-from fdanyone.io import sha256_file
 
 HF_REPO_ID = "AntResearch/4DAnyone"
 HF_REVISION = "4c80e87b805a5f8461cf339cdbe2fb4249e585aa"

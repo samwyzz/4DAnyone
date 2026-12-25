@@ -6,8 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-from fdanyone.device import select_cuda_device
 from fdanyone.motion.result import MotionResult
+from fdanyone.orchestrator import select_cuda_device
 from fdanyone.skeleton.pipeline import build_skeleton_conditioning
 from fdanyone.video import load_canonical_working_clip
 from fdanyone.views import ViewPlan

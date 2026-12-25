@@ -37,7 +37,8 @@ def reconstruct(data_dir, output_dir, *, resume=True, model_dir=None, masks=None
     from fdanyone.reconstruction.pipeline import run
 
     # the GPU is shared: the machine's orchestrator places the run (decisions 0001, 0003)
-    with gpu_lease("reconstruct", f"{os.path.abspath(data_dir)}|{os.path.abspath(output_dir)}"):
+    unit = f"{os.path.abspath(data_dir)}|{os.path.abspath(output_dir)}"
+    with gpu_lease("reconstruct", unit, devices_named=device != "cuda"):
         return run(
             str(data_dir), str(output_dir), training, resume=resume, model_dir=model_dir, masks=masks, device=device
         )
@@ -58,7 +59,8 @@ def render(model, output, *, trajectory="orbit360", time=None, anchor=0, backgro
     from fdanyone.orchestrator import gpu_lease
     from fdanyone.reconstruction.render import render_video
 
-    with gpu_lease("render", f"{os.path.abspath(model)}|{os.path.abspath(output)}|{trajectory}|{time}|{anchor}"):
+    unit = f"{os.path.abspath(model)}|{os.path.abspath(output)}|{trajectory}|{time}|{anchor}"
+    with gpu_lease("render", unit, devices_named=device != "cuda"):
         render_video(str(model), str(output), trajectory, device, time, anchor, background=background, fps=fps)
 
 

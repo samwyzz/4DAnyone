@@ -1,5 +1,9 @@
 """GPU placement through the machine's orchestrator: local first, cloud through `place()` once an engine image exists.
 
+The lease names the card (decision 0008): unless the caller named devices, this process and its workers see only that one,
+so `cuda:0` is the leased GPU and no code here picks a device. A daemon that does not name the card (older than
+hyperfuel-orchestrator 0.7.0) is refused: the run never guesses.
+
 `gpu_lease(job, unit)` asks `hyperfuel_orchestrator.place()` (Hyperfuel decision 0013) where a GPU job runs. A local placement
 is an ad-hoc lease (owner pid = this process) that is held while the body runs and released afterwards, also on failure; if
 this process dies the daemon's janitor ends it. There is no way to run the job without a placement: a process the daemon does
@@ -21,11 +25,12 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
-from collections.abc import Iterator
+import sys
+from collections.abc import Iterator, MutableMapping, Sequence
 from typing import Any
 
 import hyperfuel_orchestrator
-from hyperfuel_orchestrator import CloudResult, LocalPlacement
+from hyperfuel_orchestrator import CloudResult, GpuInfo, GpuUnknown, LocalPlacement, require_gpu
 
 from fdanyone.errors import ConfigurationError
 
@@ -40,6 +45,10 @@ VRAM_MB: dict[str, int] = {
 # What the cloud engine runs when FDANYONE_CLOUD_CMD is not set, and how long the job is expected to take (seconds).
 CLOUD_CMD: dict[str, str] = {"inference": "python inference.py", "reconstruct": "python reconstruct.py", "render": "python reconstruct.py render"}
 EXPECTED_S: dict[str, int] = {"inference": 600, "reconstruct": 1800, "render": 120}
+
+CUDA_ALLOCATOR_CONF = "PYTORCH_CUDA_ALLOC_CONF"
+CUDA_MAX_SPLIT_SIZE_MB = 4096
+LOW_MEMORY_GPU_MAX_MB = 24 * 1024
 
 DEFAULT_MAX_WAIT_S = 300
 DEFAULT_CAP_NUSD = 5_000_000_000  # 5 USD
@@ -95,10 +104,110 @@ def _refusal(exc: hyperfuel_orchestrator.PlacementRefused) -> ConfigurationError
     return ConfigurationError(f"The GPU orchestrator refused the job ({exc.code}): {exc.reason}")
 
 
+def is_low_memory(gpu: GpuInfo) -> bool:
+    """Whether the leased card has at most 24 GiB of device memory."""
+    return gpu.total_mb <= LOW_MEMORY_GPU_MAX_MB
+
+
+def configure_inference_cuda_allocator(
+    environment: MutableMapping[str, str] | None = None,
+    *,
+    use_expandable_segments: bool = False,
+) -> None:
+    """Configure the long-lived DiT allocator before the first PyTorch import."""
+
+    environment = os.environ if environment is None else environment
+    current = environment.get(CUDA_ALLOCATOR_CONF, "").strip()
+    options = tuple(option.strip() for option in current.split(",") if option.strip())
+    keys = {option.partition(":")[0] for option in options}
+    backend = next((option.partition(":")[2] for option in options if option.partition(":")[0] == "backend"), None)
+    if backend not in {None, "native"}:
+        return
+    additions: list[str] = []
+    if use_expandable_segments and "expandable_segments" not in keys:
+        additions.append("expandable_segments:True")
+    if "max_split_size_mb" not in keys:
+        additions.append(f"max_split_size_mb:{CUDA_MAX_SPLIT_SIZE_MB}")
+    if additions:
+        environment[CUDA_ALLOCATOR_CONF] = ",".join((*options, *additions))
+
+
+def validate_gpu_ids(gpu_ids: Sequence[int] | None, available: int) -> tuple[int, ...]:
+    """Validate the CUDA-visible indices a user named, without initializing CUDA."""
+    if available <= 0:
+        raise ConfigurationError("4DAnyone requires at least one available CUDA device.")
+    if gpu_ids is None:
+        selected = tuple(range(available))
+    else:
+        if isinstance(gpu_ids, (str, bytes)) or not isinstance(gpu_ids, Sequence) or not gpu_ids:
+            raise ConfigurationError("gpu_ids must be a non-empty list of CUDA-visible device IDs.")
+        selected = tuple(gpu_ids)
+        invalid = [gpu_id for gpu_id in selected if isinstance(gpu_id, bool) or not isinstance(gpu_id, int)]
+        if invalid:
+            raise ConfigurationError(f"gpu_ids must contain only integers, got {invalid!r}.")
+        if len(set(selected)) != len(selected):
+            raise ConfigurationError(f"gpu_ids must not contain duplicates, got {list(selected)!r}.")
+
+    unavailable = [gpu_id for gpu_id in selected if gpu_id < 0 or gpu_id >= available]
+    if unavailable:
+        raise ConfigurationError(
+            f"gpu_ids contains unavailable CUDA-visible device IDs {unavailable}; visible device count is {available}."
+        )
+    return selected
+
+
+def select_cuda_device(device: str) -> tuple[str, int]:
+    """Validate, select, and normalize one CUDA device (among the visible ones)."""
+    import torch
+
+    try:
+        requested = torch.device(device)
+    except (RuntimeError, TypeError, ValueError) as exc:
+        raise ConfigurationError(f"Invalid CUDA device {device!r}.") from exc
+    if requested.type != "cuda" or not torch.cuda.is_available():
+        raise ConfigurationError(f"4DAnyone requires an available CUDA device, got {device!r}.")
+    index = torch.cuda.current_device() if requested.index is None else requested.index
+    if index < 0 or index >= torch.cuda.device_count():
+        raise ConfigurationError(
+            f"CUDA device index {index} is unavailable; visible device count is {torch.cuda.device_count()}."
+        )
+    torch.cuda.set_device(index)
+    return f"cuda:{index}", index
+
+
+def run_devices(gpu_ids: Sequence[int] | None = None) -> tuple[str, ...]:
+    """The CUDA devices of this run: all this process sees (the leased card), or the ones the user named."""
+    import torch
+
+    selected = validate_gpu_ids(gpu_ids, torch.cuda.device_count() if torch.cuda.is_available() else 0)
+    torch.cuda.set_device(selected[0])
+    return tuple(f"cuda:{gpu_id}" for gpu_id in selected)
+
+
+def _show_only(gpu: GpuInfo) -> None:
+    """Restrict this process, and the workers it starts, to the leased card. By UUID: the daemon's index is in PCI bus
+    order, CUDA's need not be."""
+    uuid = str(gpu.uuid)
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is not None:
+        names = [name.strip().lower() for name in visible.split(",") if name.strip()]
+        # an entry is a UUID (possibly shortened) or an index
+        if not any(uuid.lower().startswith(name) if name.startswith("gpu-") else name == str(gpu.index) for name in names):
+            raise ConfigurationError(
+                f"The GPU lease is on GPU {gpu.index} ({uuid}), which CUDA_VISIBLE_DEVICES={visible!r} hides; "
+                "unset it, or include that GPU."
+            )
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_initialized() and torch.cuda.device_count() > 1:
+        raise ConfigurationError("CUDA was initialised before the GPU lease; run the job in a fresh process.")
+    os.environ["CUDA_VISIBLE_DEVICES"] = uuid
+
+
 @contextlib.contextmanager
-def gpu_lease(job: str, unit: str) -> Iterator[int]:
+def gpu_lease(job: str, unit: str, *, devices_named: bool = False) -> Iterator[GpuInfo]:
     """Place `job` (a key of VRAM_MB) for the unit of work `unit` (a string that identifies it: inputs and output) and hold
-    the local lease while the body runs; yields the lease id. Cloud placement is refused loudly (see NO_IMAGE) or, with an
+    the local lease while the body runs; yields the leased GPU. Unless `devices_named` (the user chose devices among the
+    visible ones), the process is restricted to that GPU. Cloud placement is refused loudly (see NO_IMAGE) or, with an
     image configured, runs remotely and is reported as an error since its outputs cannot be collected yet (decision 0003)."""
     spec = job_spec(job, unit)
     has_image = "engine" in spec
@@ -120,4 +229,10 @@ def gpu_lease(job: str, unit: str) -> Iterator[int]:
         )
     assert isinstance(placed, LocalPlacement)
     with placed:
-        yield placed.lease_id
+        try:
+            gpu = require_gpu(placed.gpu)
+        except GpuUnknown as exc:
+            raise ConfigurationError(f"{exc}") from None
+        if not devices_named:
+            _show_only(gpu)
+        yield gpu

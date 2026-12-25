@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
+from hyperfuel_media.files import write_json
 
 from fdanyone.assets import BIREFNET_REPO_ID, BIREFNET_REVISION
 from fdanyone.config import CAMERA, CROP, FOREGROUND, INFERENCE, SKELETON, CameraConfig
@@ -26,7 +27,6 @@ from fdanyone.geometry.cameras import (
 )
 from fdanyone.geometry.crop import Crop, center_crop, crop_from_bounds, mask_bounds, transform_intrinsics
 from fdanyone.geometry.framing import analyze_input_framing, solve_clip_framing
-from fdanyone.io import write_json
 from fdanyone.motion.gvhmr import gvhmr_imports, validate_gvhmr
 from fdanyone.motion.result import MotionResult
 from fdanyone.skeleton.keypoints import KEYPOINT_NAMES

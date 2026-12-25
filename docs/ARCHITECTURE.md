@@ -9,7 +9,7 @@ inference.py / reconstruct.py / app.py   entry points (Fire CLIs, Gradio launche
         |                    |
 fdanyone/pipeline.py     fdanyone/space/ (UI, job queue, subprocess worker)   -> calls inference.py as a subprocess
         |
-fdanyone/model, motion, skeleton, geometry, foreground, video, views, assets, io, config, errors, device
+fdanyone/model, motion, skeleton, geometry, foreground, video, views, assets, config, errors, orchestrator
 fdanyone/reconstruction/ (4DGS, own CUDA kernels)   fdanyone/nerfstudio/ (export)   fdanyone/vendor/ (upstream code)
 ```
 
@@ -26,7 +26,7 @@ Rules: the inference pipeline never imports the UI; the UI starts inference in a
 - `fdanyone/nerfstudio/`: Nerfstudio dataset export.
 - `fdanyone/space/`: optional local Gradio UI (`ui.py`, `server.py`), `jobs.py` job queue with process-tree ownership, `monitor.py`, `gpus.py`.
 - `fdanyone/vendor/`: redistributed third-party inference code with notices.
-- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions and where files sit in a model folder, `model_assets` + `assets.json` (every model file and example clip placed by hyperfuel-assets, pinned and licence-gated, decision 0006), `download` (calls it; no downloader of its own), `io` (crash-safe publication: `lock_output`, `AtomicResultDirectory`, `write_json`, `remove_tree`), `config` (frozen method settings), `orchestrator` (GPU placement through `hyperfuel-orchestrator-py` `place()`: local lease first, cloud once an engine image is configured; needs `hyperfueld` for local runs), `errors`, `cli` (Fire argument check).
+- `fdanyone/*.py` top level: `pipeline` orchestration, `assets` pinned Hugging Face revisions and where files sit in a model folder, `model_assets` + `assets.json` (every model file and example clip placed by hyperfuel-assets, pinned and licence-gated, decision 0006), `download` (calls it; no downloader of its own), `output_directory` (this product's layout on the media layer's staged publication; locks, atomic directories, hashing and verified video IO are `hyperfuel_media`, decision 0008), `config` (frozen method settings), `orchestrator` (GPU placement through `hyperfuel-orchestrator-py` `place()`: local lease first, cloud once an engine image is configured; needs `hyperfueld` for local runs), `errors`, `cli` (Fire argument check).
 - `scripts/`: download and Nerfstudio helper scripts. `tests/`: CPU characterization tests. `docs/`: user docs and licence notices.
 - Data, not code: `data/`, `models/`, `outputs/`, `third_party/` (submodule), `.toolchain/`, `.venv/`.
 
@@ -35,7 +35,7 @@ Rules: the inference pipeline never imports the UI; the UI starts inference in a
 | Decision | Reason | Rejected alternative |
 | --- | --- | --- |
 | Model files pinned to one immutable Hugging Face revision (`fdanyone/assets.py`) | reproducible results | floating `main` |
-| Outputs built beside the destination and renamed (`AtomicResultDirectory`) | no half-written results after a crash | writing in place |
+| Outputs built beside the destination and renamed (`hyperfuel_media.files.AtomicDirectory`, decision 0008) | no half-written results after a crash | writing in place |
 | Process-tree ownership in `space/jobs.py` | cancel must free VRAM | killing only the root process |
 | GPU jobs are placed by the orchestrator, local lease first and cloud through `place()` (`fdanyone/orchestrator.py`, docs/decisions/0001, 0003) | the card is shared; admission needs the daemon to see every job; work that does not fit locally goes to the cloud, never dropped | running unplaced when the daemon is down; `hyperfuel run` around the CLI; refusing on a full card |
 | Characterization tests are stdlib `unittest` | the project venv has no pytest and adding one changes the pinned environment | pytest |

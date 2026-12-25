@@ -6,7 +6,7 @@ import html
 
 import gradio as gr
 
-from fdanyone.device import validate_gpu_ids
+from fdanyone.orchestrator import validate_gpu_ids
 from fdanyone.space.controls import (
     MAX_LAYERS,
     PITCH_PRESETS,

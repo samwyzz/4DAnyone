@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from hyperfuel_media.files import resolve_output_path, sha256_file, write_json
+
 from fdanyone.download import ensure_example_video
 from fdanyone.errors import ConfigurationError, FourDAnyoneError
-from fdanyone.io import resolve_output_path, sha256_file, write_json
 from fdanyone.run_request import REQUEST_FILE, read_run_request
 from fdanyone.space.settings import complete_options, validate_options
 from fdanyone.space.viewer import read_result

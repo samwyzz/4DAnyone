@@ -8,21 +8,21 @@ from pathlib import Path
 
 import av
 import numpy as np
+from hyperfuel_media.files import AtomicDirectory, write_json
 from PIL import Image
 
 from fdanyone.assets import resolve_foreground_model
 from fdanyone.config import INFERENCE
-from fdanyone.device import select_cuda_device
 from fdanyone.download import ensure_foreground_model
 from fdanyone.errors import FourDAnyoneError
 from fdanyone.foreground import predict_foreground_masks
-from fdanyone.io import AtomicResultDirectory, write_json
 from fdanyone.nerfstudio.cameras import camera_to_nerfstudio
 from fdanyone.nerfstudio.visual_hull import (
     NERFSTUDIO_POINT_CLOUD,
     build_sparse_point_cloud,
     write_sparse_point_cloud,
 )
+from fdanyone.orchestrator import select_cuda_device
 from fdanyone.output_directory import read_output_metadata
 from fdanyone.result_videos import read_target_videos
 
@@ -183,7 +183,7 @@ def export_nerfstudio(
         destination = Path("data/ns_data") / result.name / f"frame_{frame_index:03d}"
     else:
         destination = Path(output_dir)
-    atomic = AtomicResultDirectory(destination)
+    atomic = AtomicDirectory(destination, error=FourDAnyoneError)
     destination = atomic.destination
     if os.path.lexists(atomic.destination):
         raise FourDAnyoneError(f"Nerfstudio dataset already exists: {atomic.destination}")

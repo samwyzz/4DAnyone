@@ -17,9 +17,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from hyperfuel_media import EngineError, EngineManifest, run_engine
+from hyperfuel_media.files import lock_output, remove_tree, resolve_output_path, sha256_file
 
 from fdanyone.errors import ConfigurationError
-from fdanyone.io import lock_output, remove_tree, resolve_output_path, sha256_file
 from fdanyone.orchestrator import vram_mb
 from fdanyone.output_directory import OutputDirectory
 from fdanyone.run_request import REQUEST_FILE, read_run_request, save_run_request
@@ -154,7 +154,7 @@ class JobManager:
             output = resolve_output_path(self.config.output_dir)
             if output != self.config.output_dir or output.is_symlink() or not output.is_dir():
                 raise ConfigurationError("The output directory changed. Reload the Space before deleting it.")
-            with lock_output(output):
+            with lock_output(output, error=ConfigurationError):
                 if expected != self.deletion_key():
                     raise ConfigurationError("The task changed. Review its current state before deleting output.")
                 record = self.record()
@@ -221,7 +221,7 @@ class JobManager:
                 raise ConfigurationError("This task already has an active inference run.")
             output_dir = resolve_output_path(self.config.output_dir)
             output_dir.parent.mkdir(parents=True, exist_ok=True)
-            with lock_output(output_dir):
+            with lock_output(output_dir, error=ConfigurationError):
                 if not resume:
                     ensure_new_output(output_dir)
                 else:

@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path
 
+from hyperfuel_media.files import lock_output, remove_tree, sha256_file
+
 from fdanyone.download import ensure_foreground_model, ensure_perceptual_vgg19
-from fdanyone.io import lock_output, remove_tree, sha256_file
+from fdanyone.errors import FourDAnyoneError
 from fdanyone.output_directory import read_output_metadata
 from fdanyone.result_videos import read_target_videos
 
@@ -135,7 +137,7 @@ def run(data_dir, output_dir, options=None, *, model_dir=None, masks=None, devic
     masks = Path(masks).expanduser().resolve() if masks is not None else None
     model_dir = Path(model_dir).expanduser().resolve() if model_dir is not None else None
     output.parent.mkdir(parents=True, exist_ok=True)
-    with lock_output(output):
+    with lock_output(output, error=FourDAnyoneError):
         if os.path.lexists(output) and not output.is_dir():
             raise ValueError("Reconstruction output must be a directory")
         record_path, pending_path = output / "run.json", output / ".restart.json"

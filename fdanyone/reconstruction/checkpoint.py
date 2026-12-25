@@ -6,8 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-
-from fdanyone.io import sha256_file
+from hyperfuel_media.files import sha256_file
 
 from .gaussian import Gaussians
 

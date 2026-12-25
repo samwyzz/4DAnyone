@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fdanyone.config import INFERENCE
-from fdanyone.device import CUDA_ALLOCATOR_CONF
+from fdanyone.orchestrator import CUDA_ALLOCATOR_CONF
 from fdanyone.errors import FourDAnyoneError
 from fdanyone.result_videos import target_video_path
 

@@ -10,6 +10,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from hyperfuel_media.files import remove_tree, resolve_output_path, write_json
+
 from fdanyone.assets import (
     CHECKPOINT,
     HF_REPO_ID,
@@ -24,13 +26,12 @@ from fdanyone.assets import (
     resolve_turbo_lora,
 )
 from fdanyone.config import BASE24, INFERENCE, RANK64_DELTA4
-from fdanyone.device import CUDA_ALLOCATOR_CONF, select_cuda_devices
 from fdanyone.download import ensure_example_video, ensure_models, ensure_smplx
 from fdanyone.errors import ConfigurationError, FourDAnyoneError
 from fdanyone.inputs import normalize_reference_paths, validate_input_files
-from fdanyone.io import remove_tree, resolve_output_path, write_json
 from fdanyone.motion.gvhmr import validate_gvhmr
 from fdanyone.motion.result import MotionResult
+from fdanyone.orchestrator import CUDA_ALLOCATOR_CONF, run_devices
 from fdanyone.output_directory import OutputDirectory
 from fdanyone.run_request import save_run_request
 from fdanyone.video import (
@@ -235,7 +236,7 @@ def run_pipeline(
     # Check before downloads and decoding, then again when locking the output.
     output.validate_available()
     validate_required_video_codecs()
-    devices = select_cuda_devices(gpu_ids)
+    devices = run_devices(gpu_ids)
     device = devices[0]
 
     from fdanyone.vendor.diffsynth.models.wan_video_dit import get_attention_backend

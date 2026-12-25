@@ -1,11 +1,17 @@
 #!/bin/sh
 # Runs before every commit. Enabled per clone with: git config core.hooksPath .githooks
+HFC_INDEX=$GIT_INDEX_FILE # the index this commit uses, for hyperfuel-checks repo-assets
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_NAMESPACE
-# hyperfuel-checks: the version is pinned in .hyperfuel-checks.tag; its checkout lives under HYPERFUEL_RUNTIMES (default D:/system/runtimes)
-HFC_TAG=$(cat .hyperfuel-checks.tag); HFC_DIR="${HYPERFUEL_RUNTIMES:-D:/system/runtimes}/hyperfuel-checks/$HFC_TAG"; HFC="$HFC_DIR/layers/checks/node/bin/hyperfuel-checks.mjs"
+# >>> hyperfuel-checks (written by `hyperfuel-checks hook`: change it there, not here). Version: .hyperfuel-checks.tag
+HF_RT="${HYPERFUEL_RUNTIMES:-$("${HYPERFUEL_CLI:-hyperfuel}" paths root runtimes 2>/dev/null | tr '\\' / || true)}"
+[ -n "$HF_RT" ] || { echo "pre-commit: runtimes root unknown: set HYPERFUEL_RUNTIMES or put the hyperfuel CLI on PATH (hyperfuel paths root runtimes; HYPERFUEL_CLI names one elsewhere)" >&2; exit 1; }
+HFC_TAG=$(cat .hyperfuel-checks.tag); HFC_DIR="$HF_RT/hyperfuel-checks/$HFC_TAG"; HFC="$HFC_DIR/layers/checks/node/bin/hyperfuel-checks.mjs"
 [ -f "$HFC" ] || { echo "pre-commit: checks bundle $HFC_TAG missing; fetch it once: git clone --depth 1 --branch $HFC_TAG https://github.com/samwyzz/hyperfuel.git $HFC_DIR" >&2; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "pre-commit: node is not on PATH; the checks need it" >&2; exit 1; }
 node "$HFC" verify-agent-docs . >/dev/null || { echo "pre-commit: agent docs or baseline out of date (node $HFC verify-agent-docs .)" >&2; exit 1; }
 node "$HFC" no-path-overrides . >/dev/null || { echo "pre-commit: committed path override (node $HFC no-path-overrides .)" >&2; exit 1; }
+( HFC_INDEX="${HFC_INDEX:-$GIT_INDEX_FILE}"; if [ -n "$HFC_INDEX" ]; then GIT_INDEX_FILE="$HFC_INDEX"; export GIT_INDEX_FILE; fi; node "$HFC" repo-assets . --staged >&2 ) || exit 1
+# <<< hyperfuel-checks
 # LF line endings: no tracked text file may carry CR in the index
 if git ls-files --eol | grep -E "^i/crlf" | grep -q .; then echo "pre-commit: CRLF in the index (see git ls-files --eol)" >&2; exit 1; fi
 # CPU-only characterization tests with the project venv (worktrees borrow the main checkout's .venv)

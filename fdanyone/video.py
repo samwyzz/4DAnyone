@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 
 import av
 import numpy as np
+from hyperfuel_media import video as video_io
 
 from fdanyone.config import INFERENCE
 from fdanyone.errors import VideoContractError
@@ -397,28 +398,16 @@ def decode_canonical_clip(
     )
 
 
+# Verified video IO is the media layer's; these bind it to this product's error type and working formats.
+write_video = partial(video_io.write_video, error=VideoContractError)
+iter_rgb_video = partial(video_io.iter_rgb_video, error=VideoContractError)
+read_rgb_video = partial(video_io.read_rgb_video, error=VideoContractError)
+
+
 def write_lossless_video(clip: CanonicalClip, path: str | Path) -> Path:
     """Write an FFV1 working video. A subsequent decode must be RGB-identical."""
 
-    output_path = Path(path).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with av.open(str(output_path), mode="w", format="matroska") as container:
-        stream = container.add_stream("ffv1", rate=clip.fps)
-        stream.width = clip.width
-        stream.height = clip.height
-        # FFV1 does not expose 8-bit GBR planar. BGR0 is an exact 8-bit RGB
-        # representation (the fourth byte is padding) and round-trips to rgb24.
-        stream.pix_fmt = "bgr0"
-        for index, canonical_frame in enumerate(clip.frames):
-            frame = av.VideoFrame.from_ndarray(canonical_frame.rgb, format="rgb24")
-            frame.pts = index
-            frame.time_base = Fraction(1, 1) / clip.fps
-            for packet in stream.encode(frame):
-                container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
-    verify_lossless_video(clip, output_path)
-    return output_path
+    return video_io.write_lossless(clip.rgb_frames, path, clip.fps, error=VideoContractError)
 
 
 def write_gvhmr_video(clip: CanonicalClip, path: str | Path) -> Path:
@@ -429,97 +418,11 @@ def write_gvhmr_video(clip: CanonicalClip, path: str | Path) -> Path:
     byte while placing an exact frame count in the MP4 index.
     """
 
-    output_path = Path(path).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with av.open(str(output_path), mode="w") as container:
-        stream = container.add_stream("libx264rgb", rate=clip.fps)
-        stream.width = clip.width
-        stream.height = clip.height
-        stream.pix_fmt = "rgb24"
-        stream.options = {"crf": "0", "preset": "medium"}
-        for index, canonical_frame in enumerate(clip.frames):
-            frame = av.VideoFrame.from_ndarray(canonical_frame.rgb, format="rgb24")
-            frame.pts = index
-            frame.time_base = Fraction(1, 1) / clip.fps
-            for packet in stream.encode(frame):
-                container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
-    verify_lossless_video(clip, output_path)
-    with av.open(str(output_path), mode="r") as container:
-        declared_frames = int(container.streams.video[0].frames)
-    if declared_frames != len(clip.frames):
-        raise VideoContractError(
-            f"Backend MP4 declares {declared_frames} frames, expected {len(clip.frames)}: {output_path}."
-        )
-    return output_path
+    return video_io.write_lossless(clip.rgb_frames, path, clip.fps, codec="libx264rgb", error=VideoContractError)
 
 
 def verify_lossless_video(clip: CanonicalClip, path: str | Path) -> None:
-    decoded = iter_rgb_video(path)
-    sentinel = object()
-    for index, (actual, expected) in enumerate(itertools.zip_longest(decoded, clip.rgb_frames, fillvalue=sentinel)):
-        if actual is sentinel or expected is sentinel or not np.array_equal(actual, expected):
-            raise VideoContractError(f"Lossless working-video verification failed at frame {index}.")
-
-
-def write_video(
-    frames: Iterator[np.ndarray] | tuple[np.ndarray, ...],
-    path: str | Path,
-    fps: Fraction,
-    *,
-    crf: int = 18,
-    preset: str = "medium",
-) -> Path:
-    """Encode RGB frames as a broadly playable H.264 MP4."""
-
-    output_path = Path(path).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    iterator = iter(frames)
-    try:
-        first = next(iterator)
-    except StopIteration as exc:
-        raise VideoContractError("Cannot encode an empty video.") from exc
-    height, width = first.shape[:2]
-    with av.open(str(output_path), mode="w") as container:
-        stream = container.add_stream("libx264", rate=fps)
-        stream.width = width
-        stream.height = height
-        stream.pix_fmt = "yuv420p"
-        stream.options = {"crf": str(crf), "preset": preset}
-        for index, rgb in enumerate(itertools.chain((first,), iterator)):
-            if rgb.shape != first.shape:
-                raise VideoContractError(f"Frame {index} has shape {rgb.shape}, expected {first.shape}.")
-            frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(rgb), format="rgb24")
-            frame.pts = index
-            frame.time_base = Fraction(1, 1) / fps
-            for packet in stream.encode(frame):
-                container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
-    return output_path
-
-
-def iter_rgb_video(path: str | Path) -> Iterator[np.ndarray]:
-    """Stream RGB frames without interpreting or resampling timestamps."""
-
-    video_path = Path(path).expanduser().resolve()
-    with av.open(str(video_path), mode="r") as container:
-        if not container.streams.video:
-            raise VideoContractError(f"Video has no stream: {video_path}")
-        for frame in container.decode(container.streams.video[0]):
-            yield np.ascontiguousarray(frame.to_ndarray(format="rgb24"))
-
-
-def read_rgb_video(path: str | Path, *, expected_frames: int | None = None) -> tuple[np.ndarray, ...]:
-    """Decode an RGB video without interpreting or resampling its timestamps."""
-
-    frames = tuple(iter_rgb_video(path))
-    if expected_frames is not None and len(frames) != expected_frames:
-        raise VideoContractError(
-            f"{Path(path).expanduser().resolve()} has {len(frames)} frames, expected {expected_frames}."
-        )
-    return frames
+    video_io.verify_lossless(path, clip.rgb_frames, error=VideoContractError)
 
 
 def load_canonical_working_clip(video_path: str | Path, metadata_path: str | Path) -> CanonicalClip:

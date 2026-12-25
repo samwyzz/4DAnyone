@@ -249,7 +249,9 @@ av==16.1.0 \
     --hash=sha256:ee0e8de2e124a9ef53c955fe2add6ee7c56cc8fd83318265549e44057db77142 \
     --hash=sha256:f42e1a68ec2aebd21f7eb6895be69efa6aa27eec1670536876399725bbda4b99 \
     --hash=sha256:f49243b1d27c91cd8c66fdba90a674e344eb8eb917264f36117bf2b6879118fd
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   hyperfuel-media
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
     --hash=sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
@@ -796,6 +798,7 @@ httpx==0.29.0 \
     # via
     #   -r requirements-4dgs.txt
     #   huggingface-hub
+    #   hyperfuel-media
 huggingface-hub==1.33.0 \
     --hash=sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899 \
     --hash=sha256:367be21a201db9523eddf8aeac7048f2602c1b308691c97640d5e72ed188007e
@@ -814,10 +817,20 @@ hydra-zen==0.17.2 \
     --hash=sha256:cea75bfd436ab88c16ee980dae7fcac73b1ffa5311a0c1f190a56e86b27781be \
     --hash=sha256:dbf93af235c999e7c9b9059120935ec74dd6587afabf883bb89d168530f65266
     # via -r requirements.txt
-hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@7e89e5b835115cd88c8c089000c98bb8aa61e587#subdirectory=layers/orchestrator/python
+hyperfuel-ledger @ git+https://github.com/samwyzz/hyperfuel.git@0a97b5aa46bd1eb3cec9590defca48b5bf475098#subdirectory=layers/ledger/python
+    # via
+    #   -r requirements.txt
+    #   hyperfuel-media
+hyperfuel-media @ git+https://github.com/samwyzz/hyperfuel.git@40cc38b6b1f40d1e4f0652564019c774ab3de938#subdirectory=layers/media/python
     # via -r requirements.txt
-hyperfuel-paths @ git+https://github.com/samwyzz/hyperfuel.git@a4bf10166809e09f60faf9e2df2f098ef54d55e0#subdirectory=layers/paths/python
-    # via -r requirements.txt
+hyperfuel-orchestrator-py @ git+https://github.com/samwyzz/hyperfuel.git@e7e5d1af3350c1ff508aa3a021bad17664ea9797#subdirectory=layers/orchestrator/python
+    # via
+    #   -r requirements.txt
+    #   hyperfuel-media
+hyperfuel-paths @ git+https://github.com/samwyzz/hyperfuel.git@956dca109e0a09705fd824a6e655633b32134ac5#subdirectory=layers/paths/python
+    # via
+    #   -r requirements.txt
+    #   hyperfuel-media
 idna==3.22 \
     --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
     --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
@@ -1593,6 +1606,7 @@ numpy==2.4.6 \
     #   -r requirements.txt
     #   contourpy
     #   gsplat
+    #   hyperfuel-media
     #   imageio
     #   kornia
     #   lapx
@@ -2647,7 +2661,9 @@ websockets==16.1.1 \
     --hash=sha256:fb9a0a6dc3d1b3986cb88091b6899f0396651e0f74e2c9766ab8d6ffc3842e29 \
     --hash=sha256:fce6c48559c86d1ac3632ccb1bebc7d5442fbe79bd9bb0e40379ee54be2a4051 \
     --hash=sha256:fd46fff7eb62c24804d234f0051c7a8ea81285ad63e0337d3dcf33ca82aee58a
-    # via -r requirements-4dgs.txt
+    # via
+    #   -r requirements-4dgs.txt
+    #   hyperfuel-media
 yacs==0.1.8 \
     --hash=sha256:99f893e30497a4b66842821bac316386f7bd5c4f47ad35c9073ef089aa33af32 \
     --hash=sha256:d43d1854c1ffc4634c5b349d1c1120f86f05c3a294c9d141134f282961ab5d94 \

@@ -28,6 +28,7 @@ import hyperfuel_orchestrator as ho  # noqa: E402
 from fdanyone import orchestrator  # noqa: E402
 from fdanyone.errors import ConfigurationError  # noqa: E402
 
+CARD = {"index": 0, "uuid": "GPU-aaaa-1111", "name": "Fake 3090", "total_mb": 24576}
 CONFIG_VARS = ("FDANYONE_VRAM_MB_INFERENCE", "FDANYONE_VRAM_MB_RECONSTRUCT", "FDANYONE_VRAM_MB_RENDER", "FDANYONE_MAX_WAIT_S",
                "FDANYONE_CLOUD_IMAGE", "FDANYONE_CLOUD_CMD", "FDANYONE_CLOUD_CAP_NUSD", "FDANYONE_CLOUD_MAX_MINUTES")
 
@@ -38,6 +39,9 @@ class FakeOrchestrator:
     def __init__(self):
         self.active: set[int] = set()
         self.released: list[int] = []
+
+    def status(self):
+        return {"leases": [{"id": lease_id} for lease_id in self.active]}  # a daemon older than 0.7.0 names no GPU
 
     def release(self, lease_id, *, missing_ok=False):
         self.active.discard(lease_id)
@@ -51,8 +55,9 @@ class PlaceTestCase(unittest.TestCase):
         environ = mock.patch.dict(os.environ)
         environ.start()
         self.addCleanup(environ.stop)
-        for var in CONFIG_VARS:
+        for var in (*CONFIG_VARS, "CUDA_VISIBLE_DEVICES"):
             os.environ.pop(var, None)
+        self.card: dict | None = CARD
         self.orch = FakeOrchestrator()
         self.calls: list[tuple[dict, dict]] = []
         self.outcome = None
@@ -67,7 +72,8 @@ class PlaceTestCase(unittest.TestCase):
         if self.outcome is None:  # default: the local GPU takes it
             lease_id = len(self.calls)
             self.orch.active.add(lease_id)
-            return ho.LocalPlacement(lease_id=lease_id, vram_mb=job["vram_mb"], owner_pid=os.getpid(), _orchestrator=self.orch)
+            return ho.LocalPlacement(lease_id=lease_id, vram_mb=job["vram_mb"], owner_pid=os.getpid(), _orchestrator=self.orch,
+                                     result={"gpu": self.card} if self.card else {})
         return self.outcome
 
     @staticmethod
@@ -120,10 +126,11 @@ class JobSpecTests(PlaceTestCase):
 
 class PlacementTests(PlaceTestCase):
     def test_local_placement_holds_the_lease_while_the_body_runs_and_releases_after(self):
-        with orchestrator.gpu_lease("inference", "unit") as lease_id:
-            self.assertEqual(self.orch.active, {lease_id})
+        with orchestrator.gpu_lease("inference", "unit") as gpu:
+            self.assertEqual(self.orch.active, {1})
+            self.assertEqual(gpu.uuid, CARD["uuid"])
         self.assertEqual(self.orch.active, set())
-        self.assertEqual(self.orch.released, [lease_id])
+        self.assertEqual(self.orch.released, [1])
 
     def test_the_lease_is_released_when_the_job_crashes(self):
         with self.assertRaises(KeyError):
@@ -201,6 +208,63 @@ class PlacementTests(PlaceTestCase):
         with self.assertRaises(ho.PlacementError):  # a failed cloud run keeps the client's own error (billing is in it)
             with orchestrator.gpu_lease("render", "unit"):
                 pass
+
+
+class LeasedGpuTests(PlaceTestCase):
+    """The lease names the card: the process is restricted to it, and nothing guesses when it is not named."""
+
+    def lease(self, **kwargs):
+        with orchestrator.gpu_lease("inference", "unit", **kwargs):
+            return os.environ.get("CUDA_VISIBLE_DEVICES")
+
+    def test_the_process_is_restricted_to_the_leased_card_by_uuid(self):
+        self.card = {**CARD, "index": 1, "uuid": "GPU-bbbb-2222"}
+        self.assertEqual(self.lease(), "GPU-bbbb-2222")
+
+    def test_devices_the_user_named_are_left_alone(self):
+        self.assertIsNone(self.lease(devices_named=True))
+
+    def test_a_visible_list_that_holds_the_leased_card_is_narrowed_to_it(self):
+        for visible in ("1,0", "GPU-aaaa", " GPU-AAAA-1111 "):
+            with self.subTest(visible=visible):
+                os.environ["CUDA_VISIBLE_DEVICES"] = visible
+                self.assertEqual(self.lease(), CARD["uuid"])
+
+    def test_a_hidden_leased_card_is_refused_and_the_lease_released(self):
+        for visible in ("1", "", "GPU-bbbb"):
+            with self.subTest(visible=visible):
+                os.environ["CUDA_VISIBLE_DEVICES"] = visible
+                with self.assertRaisesRegex(ConfigurationError, "hides"):
+                    self.lease()
+                self.assertEqual(self.orch.active, set())
+
+    def test_a_daemon_that_does_not_name_the_gpu_is_refused_and_the_lease_released(self):
+        self.card = None
+        with self.assertRaisesRegex(ConfigurationError, "hyperfueld"):
+            self.lease()
+        self.assertEqual(self.orch.active, set())
+        self.assertEqual(len(self.orch.released), 1)
+
+    def test_low_memory_is_decided_by_the_leased_cards_size(self):
+        for total_mb, low in ((12288, True), (24576, True), (32768, False)):
+            self.assertEqual(orchestrator.is_low_memory(ho.GpuInfo.from_json({**CARD, "total_mb": total_mb})), low)
+
+    def test_inference_configures_the_allocator_from_the_lease_before_the_pipeline_import(self):
+        seen = {}
+
+        def run_pipeline(**kwargs):
+            seen.update(kwargs, allocator=os.environ.get(orchestrator.CUDA_ALLOCATOR_CONF, ""))
+            return {}
+
+        stub = types.ModuleType("fdanyone.pipeline")
+        stub.run_pipeline = run_pipeline
+        import inference
+
+        os.environ.pop(orchestrator.CUDA_ALLOCATOR_CONF, None)
+        with mock.patch.dict(sys.modules, {"fdanyone.pipeline": stub}):
+            inference.inference("clip.mp4")
+        self.assertEqual(seen["attention_backend"], "sdpa")
+        self.assertIn("expandable_segments:True", seen["allocator"])
 
 
 class FakeCliContractTests(unittest.TestCase):

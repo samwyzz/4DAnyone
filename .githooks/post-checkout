@@ -1,0 +1,5 @@
+#!/bin/sh
+# hyperfuel-checks sync: after the tree moves, run the frozen install for lockfiles that changed (never blocks git; HYPERFUEL_SYNC=0 skips; config .hyperfuel-sync.json)
+HF_RT="${HYPERFUEL_RUNTIMES:-$("${HYPERFUEL_CLI:-hyperfuel}" paths root runtimes 2>/dev/null | tr '\\' / || true)}"
+HFC_TAG=$(cat .hyperfuel-checks.tag 2>/dev/null); HFC="$HF_RT/hyperfuel-checks/$HFC_TAG/layers/checks/node/bin/hyperfuel-checks.mjs"
+if [ -f "$HFC" ]; then node "$HFC" sync-lockfiles post-checkout "$@" || true; else echo "hyperfuel-sync: checks bundle $HFC_TAG missing under '$HF_RT' (set HYPERFUEL_RUNTIMES or put the hyperfuel CLI on PATH), lockfile sync skipped" >&2; fi
