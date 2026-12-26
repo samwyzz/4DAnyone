@@ -7,7 +7,7 @@ import sys
 
 from fdanyone.attention import validate_attention_backend
 from fdanyone.errors import FourDAnyoneError
-from fdanyone.orchestrator import configure_inference_cuda_allocator, gpu_lease, is_low_memory
+from fdanyone.orchestrator import configure_inference_cuda_allocator, gpu_lease, is_low_memory, limit_cuda_memory
 
 
 def inference(
@@ -74,6 +74,7 @@ def inference(
         # reusable 5--6 GiB DiT FFN allocation from allocator fragmentation.
         low_memory = is_low_memory(gpu)
         configure_inference_cuda_allocator(use_expandable_segments=low_memory)
+        limit_cuda_memory()
         if attention_backend == "auto" and low_memory:
             attention_backend = "sdpa"
         # Keep model imports out of module scope so ``--help`` stays lightweight.

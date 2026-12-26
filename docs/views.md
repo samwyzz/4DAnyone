@@ -16,7 +16,7 @@ person's right; `elevation` positive when the camera looks down).
 | `--views` | Total views, a multiple of 6 (`views_per_layer` in `inference.py` is this divided by the elevations). |
 | `--elevations` | Camera pitches, -15 to 45. |
 | frames | Fixed at 121 (`fdanyone/config.py`, the length the method was released with); there is no setting, so stills cost a whole clip. A source that cannot fill 121 frames fails. |
-| memory | About 22 GB of CUDA memory (README, measured upstream); 704x1280 per view. A lease is taken from `hyperfueld`. |
+| memory | About 22 GB of CUDA memory (README, measured upstream); 704x1280 per view. On Windows PyTorch is held to what the card has free (decision 0009). A lease is taken from `hyperfueld`. |
 
 ## What has to be there
 

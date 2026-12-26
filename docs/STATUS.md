@@ -4,6 +4,8 @@ As of 2026-12-12, branch `hyperfuel-assets` (worktree `worktrees/hyperfuel-asset
 
 ## Done
 
+- Memory limit on Windows (2026-12-26, decision 0009): the first real run swapped card memory to system memory, 328 s a denoising step; now 87 s on an RTX 3090 (measured with the real weights and made-up inputs). A full run with it is under way.
+
 - One command for a video in, N views out (2026-12-26, branch `twin-standalone`): `scripts/views.py` (with `--check`, `--stills`), `fdanyone/stills.py` (sharpest frame per view; azimuth as seen on the picture), `docs/views.md`. CPU tests only, no GPU run. Used by the Hyperfuel twin layer.
 
 - Released layers (2026-12-25, branch `wave1`, decision 0008): media 0.2.0, orchestrator-py 0.5.0, paths 0.3.0, ledger 0.2.0; the three locks recompiled (no third-party pin moved). CPU tests only, no GPU run. **Merge only after the live `hyperfueld` is 0.7.0** (the client refuses an older one), then in `main`: `uv pip sync requirements.lock --index-strategy unsafe-best-match`.

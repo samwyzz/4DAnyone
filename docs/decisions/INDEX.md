@@ -20,3 +20,4 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | 0006 | Model files and example clips are placed by hyperfuel-assets v0.1.2, not by `snapshot_download` | active | fdanyone/download.py, fdanyone/model_assets.py, fdanyone/assets.json, requirements.txt |
 | 0007 | The Space's inference worker is started by hyperfuel-media's run_engine, not an own Popen | active | fdanyone/space/jobs.py, fdanyone/space/worker.py, requirements.txt |
 | 0008 | Result publication and video IO come from the Hyperfuel media layer; amended 2026-12-25: the lease names the GPU | active | fdanyone/output_directory.py, fdanyone/video.py, fdanyone/orchestrator.py, requirements.txt |
+| 0009 | PyTorch's reserved memory is limited to the card's free memory on Windows | active | fdanyone/orchestrator.py, inference.py |

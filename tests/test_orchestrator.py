@@ -249,11 +249,36 @@ class LeasedGpuTests(PlaceTestCase):
         for total_mb, low in ((12288, True), (24576, True), (32768, False)):
             self.assertEqual(orchestrator.is_low_memory(ho.GpuInfo.from_json({**CARD, "total_mb": total_mb})), low)
 
+    def test_windows_never_lets_pytorch_reserve_more_than_the_card_has_free(self):
+        class Cuda:
+            def __init__(self, *free_gib):
+                self.free, self.limits = [int(f * 1024**3) for f in free_gib], {}
+
+            def is_available(self):
+                return bool(self.free)
+
+            def device_count(self):
+                return len(self.free)
+
+            def mem_get_info(self, device):
+                return self.free[device], 24 * 1024**3
+
+            def set_per_process_memory_fraction(self, fraction, device):
+                self.limits[device] = fraction * 24
+
+        cuda = Cuda(22.8, 12.5)
+        orchestrator.limit_cuda_memory(cuda, platform="win32")
+        self.assertEqual({d: round(gib, 2) for d, gib in cuda.limits.items()}, {0: 22.3, 1: 12.0})
+        linux = Cuda(22.8)
+        orchestrator.limit_cuda_memory(linux, platform="linux")  # expandable segments do the job there
+        self.assertEqual(linux.limits, {})
+        orchestrator.limit_cuda_memory(Cuda(), platform="win32")
+
     def test_inference_configures_the_allocator_from_the_lease_before_the_pipeline_import(self):
         seen = {}
 
         def run_pipeline(**kwargs):
-            seen.update(kwargs, allocator=os.environ.get(orchestrator.CUDA_ALLOCATOR_CONF, ""))
+            seen.update(kwargs, allocator=os.environ.get(orchestrator.CUDA_ALLOCATOR_CONF, ""), limited=limit.called)
             return {}
 
         stub = types.ModuleType("fdanyone.pipeline")
@@ -261,8 +286,9 @@ class LeasedGpuTests(PlaceTestCase):
         import inference
 
         os.environ.pop(orchestrator.CUDA_ALLOCATOR_CONF, None)
-        with mock.patch.dict(sys.modules, {"fdanyone.pipeline": stub}):
+        with mock.patch.dict(sys.modules, {"fdanyone.pipeline": stub}), mock.patch.object(inference, "limit_cuda_memory") as limit:
             inference.inference("clip.mp4")
+        self.assertTrue(seen["limited"])
         self.assertEqual(seen["attention_backend"], "sdpa")
         self.assertIn("expandable_segments:True", seen["allocator"])
 
@@ -303,6 +329,14 @@ class FakeCliContractTests(unittest.TestCase):
 
 class CallSiteTests(PlaceTestCase):
     """Each GPU entry point holds the lease while its work runs, and the work runs only with one."""
+
+    def setUp(self):
+        super().setUp()
+        import inference
+
+        limit = mock.patch.object(inference, "limit_cuda_memory")  # it would ask the real card
+        limit.start()
+        self.addCleanup(limit.stop)
 
     def test_inference_holds_the_lease_around_the_pipeline(self):
         seen = {}

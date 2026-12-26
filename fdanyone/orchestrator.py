@@ -49,6 +49,7 @@ EXPECTED_S: dict[str, int] = {"inference": 600, "reconstruct": 1800, "render": 1
 CUDA_ALLOCATOR_CONF = "PYTORCH_CUDA_ALLOC_CONF"
 CUDA_MAX_SPLIT_SIZE_MB = 4096
 LOW_MEMORY_GPU_MAX_MB = 24 * 1024
+CUDA_HEADROOM_BYTES = 512 * 1024**2  # for what CUDA itself and the desktop take while a run goes on
 
 DEFAULT_MAX_WAIT_S = 300
 DEFAULT_CAP_NUSD = 5_000_000_000  # 5 USD
@@ -130,6 +131,25 @@ def configure_inference_cuda_allocator(
         additions.append(f"max_split_size_mb:{CUDA_MAX_SPLIT_SIZE_MB}")
     if additions:
         environment[CUDA_ALLOCATOR_CONF] = ",".join((*options, *additions))
+
+
+def limit_cuda_memory(cuda=None, *, platform: str = sys.platform) -> None:
+    """On Windows, keep PyTorch's reserved memory inside what each visible card has free. Call it after the allocator is
+    configured and before a model is loaded.
+
+    Expandable segments do not exist there, so the 5 to 6 GiB FFN buffer fragments the cache, and Windows does not refuse
+    the excess: it swaps card memory to system memory. Measured on an RTX 3090 (2026-12-26): 30.6 GiB reserved for 19.5
+    GiB in use and 328 s a denoising step; with this limit 21.7 GiB and 87 s. At the limit PyTorch reuses its cache.
+    """
+    if platform != "win32":
+        return
+    if cuda is None:
+        from torch import cuda
+    if not cuda.is_available():
+        return
+    for device in range(cuda.device_count()):
+        free, total = cuda.mem_get_info(device)
+        cuda.set_per_process_memory_fraction(max(0, free - CUDA_HEADROOM_BYTES) / total, device)
 
 
 def validate_gpu_ids(gpu_ids: Sequence[int] | None, available: int) -> tuple[int, ...]:
