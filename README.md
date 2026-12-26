@@ -177,6 +177,11 @@ python app.py \
     --server_port 7860
 ```
 
+## One command: a video in, N views out
+
+`python scripts/views.py --video clip.mp4 --out runs/me --views 12 --stills`; `--check` says what is missing without
+using the GPU. See [docs/views.md](docs/views.md).
+
 Open http://127.0.0.1:7860/ in your browser. For a remote GPU server, first forward the port from your local computer:
 
 ```bash
