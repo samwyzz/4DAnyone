@@ -27,6 +27,7 @@ class Denoiser:
     dtype: torch.dtype
     turbo_lora_path: Path | None = None
     turbo_lora_applied: bool = field(default=False, init=False)
+    blocks_streamed: bool = field(default=False, init=False)
 
     def prepare_on_device(self, device: str | torch.device) -> None:
         """Move the DiT to a device and apply its configured Turbo delta once."""
@@ -37,6 +38,12 @@ class Denoiser:
 
             fuse_turbo_lora(self.model, self.turbo_lora_path)
             self.turbo_lora_applied = True
+        if not self.blocks_streamed:
+            from fdanyone.model import block_streaming
+
+            if count := block_streaming.blocks_to_stream(device):
+                block_streaming.stream_blocks(self.model.blocks[-count:], device)
+            self.blocks_streamed = True
 
 
 def _load_checkpoint(

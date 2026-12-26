@@ -21,3 +21,4 @@ record before changing what it covers. Copy `0000-template.md` to start one; wri
 | 0007 | The Space's inference worker is started by hyperfuel-media's run_engine, not an own Popen | active | fdanyone/space/jobs.py, fdanyone/space/worker.py, requirements.txt |
 | 0008 | Result publication and video IO come from the Hyperfuel media layer; amended 2026-12-25: the lease names the GPU | active | fdanyone/output_directory.py, fdanyone/video.py, fdanyone/orchestrator.py, requirements.txt |
 | 0009 | PyTorch's reserved memory is limited to the card's free memory on Windows | active | fdanyone/orchestrator.py, inference.py |
+| 0010 | Twelve of the 30 transformer blocks stream from system memory on Windows cards of at most 24 GiB | active | fdanyone/model/block_streaming.py, fdanyone/model/loader.py |

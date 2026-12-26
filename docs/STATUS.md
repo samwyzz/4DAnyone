@@ -4,7 +4,8 @@ As of 2026-12-12, branch `hyperfuel-assets` (worktree `worktrees/hyperfuel-asset
 
 ## Done
 
-- Memory limit on Windows (2026-12-26, decision 0009): the first real run swapped card memory to system memory, 328 s a denoising step; now 87 s on an RTX 3090 (measured with the real weights and made-up inputs). A full run with it is under way.
+- Memory limit on Windows (2026-12-26, decision 0009): the first real run swapped card memory to system memory, 328 s a denoising step; now 87 s on an RTX 3090 (measured with the real weights and made-up inputs). The first full run with it made the proposal views and then ran out of memory at the target views.
+- Block streaming on Windows (2026-12-26, decision 0010): 12 of 30 blocks wait in system memory; the target stage needs 16.3 GiB instead of 20.4, in the same time and with the same bits. Measured on that stage with made-up inputs; a full run with it is under way.
 
 - One command for a video in, N views out (2026-12-26, branch `twin-standalone`): `scripts/views.py` (with `--check`, `--stills`), `fdanyone/stills.py` (sharpest frame per view; azimuth as seen on the picture), `docs/views.md`. CPU tests only, no GPU run. Used by the Hyperfuel twin layer.
 
